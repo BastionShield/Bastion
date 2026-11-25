@@ -73,8 +73,8 @@ async function refreshBastionVersionNotice(force = false) {
     const data = await api("/api/version" + (force ? "?check=1" : ""));
     document.querySelectorAll(".app-version-label").forEach(label => {
       label.textContent = "v" + (data.current_version || "unknown");
-      label.title = data.status === "unconfigured"
-        ? "Set BASTION_UPDATE_REPOSITORY=owner/repo to enable release checks"
+      label.title = data.status === "auth_required" || data.status === "auth_error"
+        ? "Configure BASTION_UPDATE_TOKEN in the Bastion service environment to check private GitHub releases"
         : "Bastion version " + (data.current_version || "unknown");
     });
 
@@ -113,11 +113,17 @@ async function refreshBastionVersionNotice(force = false) {
     } else if (updateManualCheckPending && data.status === "update_available") {
       toast("Bastion update v" + data.latest_version + " is available");
       updateManualCheckPending = false;
-    } else if (updateManualCheckPending && data.status === "unconfigured") {
-      toast("Set BASTION_UPDATE_REPOSITORY to enable release checks");
+    } else if (updateManualCheckPending && data.status === "auth_required") {
+      toast("Configure BASTION_UPDATE_TOKEN on the server to check this private repository");
+      updateManualCheckPending = false;
+    } else if (updateManualCheckPending && data.status === "auth_error") {
+      toast("GitHub rejected the update token; check its repository access");
+      updateManualCheckPending = false;
+    } else if (updateManualCheckPending && data.status === "release_not_found") {
+      toast("No accessible published release was found; check token access and GitHub Releases");
       updateManualCheckPending = false;
     } else if (updateManualCheckPending && (data.status === "error" || data.status === "configuration_error")) {
-      toast("Could not check for updates; review the update repository setting");
+      toast("Could not check GitHub Releases; review the server configuration");
       updateManualCheckPending = false;
     }
     return data;

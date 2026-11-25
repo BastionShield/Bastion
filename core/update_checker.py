@@ -1,7 +1,8 @@
-"""Low-impact, opt-in check for published Bastion releases.
+"""Low-impact notifier for published Bastion GitHub releases.
 
-The checker never installs software. It contacts GitHub only when
-BASTION_UPDATE_REPOSITORY is configured, and only from a background thread.
+The checker never installs software. It contacts GitHub only from a background
+thread and sends no DNS, client, or policy data. Private repositories require a
+server-side read-only token in BASTION_UPDATE_TOKEN.
 """
 import json
 import logging
@@ -9,6 +10,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from core.outbound_safety import safe_urlopen
 
 logger = logging.getLogger("BastionUpdates")
 BASE_DIR = Path(__file__).resolve().parent.parent
+_DEFAULT_REPOSITORY = "BastionShield/Bastion"
 _VERSION_RE = re.compile(
     r"^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
 )
@@ -42,85 +45,76 @@ def _version_key(value):
     return (int(major), int(minor), int(patch), 0 if prerelease else 1)
 
 
+def _empty_state(status, current):
+    return {
+        "status": status,
+        "current_version": current,
+        "latest_version": "",
+        "release_url": "",
+        "checked_at": None,
+    }
+
+
 class ReleaseUpdateChecker:
     def __init__(self):
         self._lock = threading.Lock()
         self._last_attempt = 0.0
-        self._state = {
-            "status": "idle",
-            "current_version": get_current_version(),
-            "latest_version": "",
-            "release_url": "",
-            "checked_at": None,
-        }
+        self._state = _empty_state("idle", get_current_version())
 
     def status(self, *, force=False, disabled=False):
         current = get_current_version()
         if disabled:
-            return {
-                "status": "disabled",
-                "current_version": current,
-                "latest_version": "",
-                "release_url": "",
-                "checked_at": None,
-            }
+            return _empty_state("disabled", current)
 
-        repository = str(os.environ.get("BASTION_UPDATE_REPOSITORY") or "").strip()
-        if not repository:
-            return {
-                "status": "unconfigured",
-                "current_version": current,
-                "latest_version": "",
-                "release_url": "",
-                "checked_at": None,
-            }
+        repository = str(os.environ.get("BASTION_UPDATE_REPOSITORY") or _DEFAULT_REPOSITORY).strip()
+        token = str(os.environ.get("BASTION_UPDATE_TOKEN") or "").strip()
         if not _REPOSITORY_RE.fullmatch(repository):
-            return {
-                "status": "configuration_error",
-                "current_version": current,
-                "latest_version": "",
-                "release_url": "",
-                "checked_at": None,
-            }
+            return _empty_state("configuration_error", current)
 
         now = time.time()
         with self._lock:
             due_after = _FORCE_INTERVAL_SEC if force else _CHECK_INTERVAL_SEC
             if self._state["status"] != "checking" and now - self._last_attempt >= due_after:
                 self._last_attempt = now
-                self._state = {
-                    "status": "checking",
-                    "current_version": current,
-                    "latest_version": "",
-                    "release_url": "",
-                    "checked_at": None,
-                }
+                self._state = _empty_state("checking", current)
                 threading.Thread(
                     target=self._check_release,
-                    args=(repository, current),
+                    args=(repository, current, token),
                     name="BastionUpdateCheck",
                     daemon=True,
                 ).start()
             return dict(self._state)
 
-    def _check_release(self, repository, current):
-        state = {
-            "status": "error",
-            "current_version": current,
-            "latest_version": "",
-            "release_url": "",
-            "checked_at": time.time(),
-        }
+    def _check_release(self, repository, current, token):
+        state = _empty_state("error", current)
+        state["checked_at"] = time.time()
         try:
+            headers = {
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "Bastion-Update-Notifier/1.0",
+                "X-GitHub-Api-Version": "2022-11-28",
+            }
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
             request = urllib.request.Request(
                 f"https://api.github.com/repos/{repository}/releases/latest",
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "Bastion-Update-Notifier/1.0",
-                },
+                headers=headers,
             )
-            with safe_urlopen(request, timeout=5, allow_private=False) as response:
-                payload = json.loads(response.read(128 * 1024).decode("utf-8"))
+            try:
+                with safe_urlopen(request, timeout=5, allow_private=False) as response:
+                    payload = json.loads(response.read(128 * 1024).decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403):
+                    state["status"] = "auth_error"
+                elif exc.code == 404:
+                    state["status"] = "auth_required" if not token else "release_not_found"
+                else:
+                    state["status"] = "error"
+                logger.info("GitHub release check returned HTTP %s", exc.code)
+                with self._lock:
+                    self._state = state
+                return
+
             latest = str(payload.get("tag_name") or "").strip().lstrip("v")
             latest_key = _version_key(latest)
             current_key = _version_key(current)

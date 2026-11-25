@@ -31,7 +31,9 @@ The tool asks you to confirm the database path and username, then prompts for th
 
 ## Install and run
 
-From the project root, create a Python 3.11 environment and install the pinned dependencies:
+The Linux appliance should run under `systemd`, not as a process attached to an interactive terminal. The example below assumes the project is installed at `/opt/bastion`, uses the `.venv` virtual environment, and runs as a dedicated `bastion` service account. Adjust the paths if you install it elsewhere.
+
+From the project root, install the pinned dependencies:
 
 ```sh
 python3.11 -m venv .venv
@@ -40,15 +42,74 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.lock
 ```
 
-Start Bastion:
+Create a non-login service account. The systemd unit creates `/var/lib/bastion` for private runtime data:
 
 ```sh
-sudo .venv/bin/python bastion.py
+sudo useradd --system --user-group --home-dir /var/lib/bastion --no-create-home --shell /usr/sbin/nologin bastion
 ```
+
+Create `/etc/systemd/system/bastion.service`:
+
+```ini
+[Unit]
+Description=Bastion DNS Security Appliance
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bastion
+Group=bastion
+WorkingDirectory=/opt/bastion
+Environment=BASTION_DATA_DIR=/var/lib/bastion
+EnvironmentFile=-/etc/bastion/bastion.env
+StateDirectory=bastion
+StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ExecStart=/opt/bastion/.venv/bin/python /opt/bastion/bastion.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Ensure the service account can read the project files and execute the virtual-environment Python. The unit grants only `CAP_NET_BIND_SERVICE`, which lets Bastion bind DNS port 53 without running the full Python process as root. It stores databases and the session signing key in `/var/lib/bastion`, owned by the service account.
+
+For update checks against a private GitHub repository, create a protected environment file and edit it as root:
+
+```sh
+sudo install -d -m 755 /etc/bastion
+sudo touch /etc/bastion/bastion.env
+sudo chmod 600 /etc/bastion/bastion.env
+sudo nano /etc/bastion/bastion.env
+```
+
+Add a fine-grained token restricted to the Bastion repository with **Contents: Read-only** permission:
+
+```text
+BASTION_UPDATE_TOKEN=your_read_only_token
+```
+
+Keep the file outside the repository. The token is optional and is not needed once the release repository is public.
+
+Load and start the service:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now bastion
+sudo systemctl status bastion --no-pager
+```
+
+`enable` starts Bastion at boot; systemd keeps it running when the terminal closes and restarts it after an unexpected failure. View logs with `sudo journalctl -u bastion -f`; stop viewing with Ctrl+C without stopping Bastion. Use `sudo systemctl stop bastion`, `sudo systemctl start bastion`, and `sudo systemctl restart bastion` to control it.
 
 By default, DNS listens on port 53 over UDP and TCP, and the dashboard listens on HTTP port 8080. Both listeners bind to all interfaces in the current implementation. Open `http://<bastion-lan-address>:8080` from a trusted local network. The first visit prompts you to create the initial administrator account. Use a unique password of at least six characters.
 
-Binding port 53 usually requires root or the platform's equivalent capability. Running the process with elevated privileges increases the impact of a process compromise; a restricted service account and narrowly granted bind capability are preferable where the operating system supports them. Restrict dashboard access with the host firewall. For remote/public dashboard access, use a properly configured HTTPS reverse proxy and keep the direct HTTP port inaccessible to untrusted networks. See [DNS_SECURITY.md](DNS_SECURITY.md).
+Restrict dashboard access with the host firewall. For remote/public dashboard access, use a properly configured HTTPS reverse proxy and keep the direct HTTP port inaccessible to untrusted networks. See [DNS_SECURITY.md](DNS_SECURITY.md).
 
 If you access the dashboard through a DNS hostname or reverse proxy, configure `BASTION_ALLOWED_HOSTS` with the exact hostname(s). Only enable `BASTION_TRUST_PROXY=1` when the dashboard port is reachable exclusively through a trusted proxy that overwrites forwarded headers. See [DNS_SECURITY.md](DNS_SECURITY.md) for details.
 
@@ -80,15 +141,26 @@ These files contain sensitive operational data. Do not publish them, attach them
 
 ## Backup and upgrade
 
-1. Stop Bastion cleanly before making a file-level backup, so SQLite WAL data is checkpointed.
-2. Back up the complete configured data directory, including both databases, `session_secret.key`, and `never_block.txt`. Protect the backup as sensitive data.
-3. Update the source and install the reviewed lock file into the intended virtual environment:
+1. Stop the systemd service cleanly before making a file-level backup, so SQLite WAL data is checkpointed:
 
    ```sh
-   .venv/bin/python -m pip install -r requirements.lock
+   sudo systemctl stop bastion
    ```
 
-4. Start Bastion and verify login, DNS resolution, policy enforcement, dashboard telemetry, and startup logs before considering the upgrade complete.
+2. Back up the complete configured data directory (the systemd example uses `/var/lib/bastion`), including both databases, `session_secret.key`, and `never_block.txt`. Protect the backup as sensitive data and preserve its ownership and permissions.
+3. Update the source and install the reviewed lock file into the service virtual environment:
+
+   ```sh
+   /opt/bastion/.venv/bin/python -m pip install -r /opt/bastion/requirements.lock
+   ```
+
+4. Start Bastion and verify the service, login, DNS resolution, policy enforcement, dashboard telemetry, and startup logs:
+
+   ```sh
+   sudo systemctl start bastion
+   sudo systemctl status bastion --no-pager
+   sudo journalctl -u bastion -n 100 --no-pager
+   ```
 
 For restore, stop Bastion first and restore the whole data directory with its ownership and permissions. Restoring the databases without the matching session key invalidates existing sessions; users will need to log in again. Never replace a live database by copying individual SQLite files while the process is running.
 
@@ -104,4 +176,4 @@ Bastion is licensed under the GNU Affero General Public License version 3 only (
 
 ## Version and update notices
 
-The running version is read from VERSION (BASTION_VERSION can override it for packaged builds). Bastion never updates itself. To enable an optional check for the latest published GitHub release, set BASTION_UPDATE_REPOSITORY=OWNER/REPOSITORY in the Bastion service environment. The check runs in a background thread, is cached for 24 hours, and returns only release-version metadata; no DNS history, client details, or policy data is sent. GitHub receives the appliance's normal network request metadata, including its public IP address. Leave the setting unset to disable release checks.
+The running version is read from VERSION (BASTION_VERSION can override it for packaged builds). Bastion never installs updates. The optional update notifier checks the latest published GitHub Release for `BastionShield/Bastion` from a background thread and caches the result for 24 hours. For this private repository, configure `BASTION_UPDATE_TOKEN` in the Bastion service environment; use a fine-grained GitHub token restricted to this repository with **Contents: Read-only**. `BASTION_UPDATE_REPOSITORY=OWNER/REPOSITORY` can override the default. Keep the token out of config files served to browsers, source control, and logs. The request sends only release-check metadata and the server-side GitHub credential; no DNS history, client details, or policy data is sent. GitHub receives the appliance's normal request metadata, including its public IP address. Without a valid token or a published Release, the notifier cannot show an update. Demo mode keeps release checks disabled.
