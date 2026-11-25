@@ -1,0 +1,1074 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:pypi/annotated-types@0.8.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/annotated-types/annotated-types"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/annotated-types/annotated-types"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/annotated-types/annotated-types/releases"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "annotated-types",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/annotated-types@0.8.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/anyio@4.16.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://anyio.readthedocs.io/en/latest/"
+        },
+        {
+          "type": "website",
+          "url": "https://anyio.readthedocs.io/en/stable/versionhistory.html"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/agronholm/anyio"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/agronholm/anyio/issues"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "anyio",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/anyio@4.16.0",
+      "scope": "required",
+      "type": "library",
+      "version": "4.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/certifi@2026.11.20",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/certifi/python-certifi"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
+          }
+        }
+      ],
+      "name": "certifi",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/certifi@2026.11.20",
+      "scope": "required",
+      "type": "library",
+      "version": "2026.11.20"
+    },
+    {
+      "bom-ref": "pkg:pypi/cffi@2.1.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://cffi.readthedocs.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://cffi.readthedocs.io/en/latest/whatsnew.html"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python-cffi/cffi/releases"
+        },
+        {
+          "type": "website",
+          "url": "https://groups.google.com/forum/#!forum/python-cffi"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python-cffi/cffi"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT-0"
+          }
+        }
+      ],
+      "name": "cffi",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "scope": "required",
+      "type": "library",
+      "version": "2.1.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/charset-normalizer@3.5.3",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md"
+        },
+        {
+          "type": "website",
+          "url": "https://charset-normalizer.readthedocs.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jawah/charset_normalizer"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/jawah/charset_normalizer/issues"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "charset-normalizer",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/charset-normalizer@3.5.3",
+      "scope": "required",
+      "type": "library",
+      "version": "3.5.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/cryptography@50.0.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://cryptography.io/en/latest/changelog/"
+        },
+        {
+          "type": "website",
+          "url": "https://cryptography.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyca/cryptography"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyca/cryptography/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyca/cryptography/"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR BSD-3-Clause"
+        }
+      ],
+      "name": "cryptography",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "scope": "required",
+      "type": "library",
+      "version": "50.0.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/dnspython@2.9.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.dnspython.org"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/rthalley/dnspython.git"
+        },
+        {
+          "type": "website",
+          "url": "https://dnspython.readthedocs.io/en/stable/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/rthalley/dnspython/issues"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "name": "dnspython",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/dnspython@2.9.2",
+      "scope": "required",
+      "type": "library",
+      "version": "2.9.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/distro@1.9.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "distro",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/distro@1.9.0",
+      "scope": "required",
+      "type": "library",
+      "version": "1.9.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/exceptiongroup@1.3.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/agronholm/exceptiongroup/blob/main/CHANGES.rst"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/agronholm/exceptiongroup/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/agronholm/exceptiongroup"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "exceptiongroup",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/exceptiongroup@1.3.2",
+      "scope": "required",
+      "type": "library",
+      "version": "1.3.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/filelock@4.2.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://py-filelock.readthedocs.io"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/tox-dev/py-filelock"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/tox-dev/py-filelock"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/tox-dev/py-filelock/issues"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "filelock",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/filelock@4.2.1",
+      "scope": "required",
+      "type": "library",
+      "version": "4.2.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/google-auth@2.63.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "google-auth",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/google-auth@2.63.1",
+      "scope": "required",
+      "type": "library",
+      "version": "2.63.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/google-genai@2.33.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/googleapis/python-genai"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "google-genai",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/google-genai@2.33.0",
+      "scope": "required",
+      "type": "library",
+      "version": "2.33.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/h11@0.16.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "h11",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/h11@0.16.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpcore@1.0.9",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.encode.io/httpcore"
+        },
+        {
+          "type": "website",
+          "url": "https://www.encode.io/httpcore/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/encode/httpcore"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "httpcore",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/httpcore@1.0.9",
+      "scope": "required",
+      "type": "library",
+      "version": "1.0.9"
+    },
+    {
+      "bom-ref": "pkg:pypi/httpx@0.28.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/encode/httpx/blob/master/CHANGELOG.md"
+        },
+        {
+          "type": "website",
+          "url": "https://www.python-httpx.org"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/encode/httpx"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/encode/httpx"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "httpx",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/httpx@0.28.1",
+      "scope": "required",
+      "type": "library",
+      "version": "0.28.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/idna@3.20",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/kjd/idna/blob/master/HISTORY.md"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/kjd/idna/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/kjd/idna"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "idna",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/idna@3.20",
+      "scope": "required",
+      "type": "library",
+      "version": "3.20"
+    },
+    {
+      "bom-ref": "pkg:pypi/psutil@7.2.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "psutil",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/psutil@7.2.2",
+      "scope": "required",
+      "type": "library",
+      "version": "7.2.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyasn1@0.6.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1"
+        },
+        {
+          "type": "website",
+          "url": "https://pyasn1.readthedocs.io"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://pyasn1.readthedocs.io/en/latest/changelog.html"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "name": "pyasn1",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/pyasn1@0.6.5",
+      "scope": "required",
+      "type": "library",
+      "version": "0.6.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyasn1-modules@0.4.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1-modules"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1-modules/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pyasn1/pyasn1-modules/blob/master/CHANGES.txt"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD"
+          }
+        }
+      ],
+      "name": "pyasn1_modules",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/pyasn1-modules@0.4.2",
+      "scope": "required",
+      "type": "library",
+      "version": "0.4.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/pycparser@3.11",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/eliben/pycparser"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "pycparser",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/pycparser@3.11",
+      "scope": "required",
+      "type": "library",
+      "version": "3.11"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic@2.14.4",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/pydantic"
+        },
+        {
+          "type": "website",
+          "url": "https://pydantic.dev/docs/validation/latest/get-started/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/sponsors/samuelcolvin"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/pydantic"
+        },
+        {
+          "type": "website",
+          "url": "https://pydantic.dev/docs/validation/latest/get-started/changelog/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "pydantic",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic@2.14.4",
+      "scope": "required",
+      "type": "library",
+      "version": "2.14.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic-core@2.50.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/sponsors/samuelcolvin"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/pydantic/tree/main/pydantic-core"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "pydantic_core",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic-core@2.50.5",
+      "scope": "required",
+      "type": "library",
+      "version": "2.50.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/requests@2.34.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://requests.readthedocs.io"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/psf/requests"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "requests",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/requests@2.34.2",
+      "scope": "required",
+      "type": "library",
+      "version": "2.34.2"
+    },
+    {
+      "bom-ref": "pkg:pypi/requests-file@3.0.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://codeberg.org/dashea/requests-file"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "requests-file",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/requests-file@3.0.1",
+      "scope": "required",
+      "type": "library",
+      "version": "3.0.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/sniffio@1.3.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-trio/sniffio"
+        },
+        {
+          "type": "website",
+          "url": "https://sniffio.readthedocs.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://sniffio.readthedocs.io/en/latest/history.html"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "sniffio",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/sniffio@1.3.1",
+      "scope": "required",
+      "type": "library",
+      "version": "1.3.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/tenacity@9.1.4",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "tenacity",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/tenacity@9.1.4",
+      "scope": "required",
+      "type": "library",
+      "version": "9.1.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/tldextract@5.4.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/john-kurkowski/tldextract"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "tldextract",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "true"
+        }
+      ],
+      "purl": "pkg:pypi/tldextract@5.4.0",
+      "scope": "required",
+      "type": "library",
+      "version": "5.4.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-inspection@0.4.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/typing-inspection"
+        },
+        {
+          "type": "website",
+          "url": "https://pydantic.github.io/typing-inspection/dev/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/typing-inspection"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/typing-inspection/blob/main/HISTORY.md"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "typing-inspection",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/typing-inspection@0.4.5",
+      "scope": "required",
+      "type": "library",
+      "version": "0.4.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-extensions@4.16.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python/typing_extensions/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python/typing_extensions/blob/main/CHANGELOG.md"
+        },
+        {
+          "type": "website",
+          "url": "https://typing-extensions.readthedocs.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python/typing_extensions"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python/typing/discussions"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "name": "typing_extensions",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "scope": "required",
+      "type": "library",
+      "version": "4.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/urllib3@2.8.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/urllib3/urllib3/blob/main/CHANGES.rst"
+        },
+        {
+          "type": "website",
+          "url": "https://urllib3.readthedocs.io"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/urllib3/urllib3"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/urllib3/urllib3/issues"
+        },
+        {
+          "type": "website",
+          "url": "https://urllib3.readthedocs.io/en/latest/security.html"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "urllib3",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/urllib3@2.8.0",
+      "scope": "required",
+      "type": "library",
+      "version": "2.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/websockets@16.1.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-websockets/websockets"
+        },
+        {
+          "type": "website",
+          "url": "https://websockets.readthedocs.io/en/stable/project/changelog.html"
+        },
+        {
+          "type": "website",
+          "url": "https://websockets.readthedocs.io/"
+        },
+        {
+          "type": "website",
+          "url": "https://tidelift.com/subscription/pkg/pypi-websockets?utm_source=pypi-websockets&utm_medium=referral&utm_campaign=readme"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/python-websockets/websockets/issues"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "websockets",
+      "properties": [
+        {
+          "name": "bastion:direct-dependency",
+          "value": "false"
+        }
+      ],
+      "purl": "pkg:pypi/websockets@16.1.1",
+      "scope": "required",
+      "type": "library",
+      "version": "16.1.1"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:generic/bastion@working-tree",
+      "name": "Bastion",
+      "properties": [
+        {
+          "name": "bastion:python-requires",
+          "value": ">=3.11,<3.14"
+        },
+        {
+          "name": "bastion:platforms",
+          "value": "Linux (primary), macOS (development)"
+        }
+      ],
+      "type": "application",
+      "version": "working-tree"
+    },
+    "timestamp": "2026-11-24T02:55:27Z"
+  },
+  "serialNumber": "urn:uuid:645a331c-543d-497a-bf07-0459546d8d3f",
+  "specVersion": "1.5",
+  "version": 1
+}

@@ -1,0 +1,43 @@
+# Runtime databases and local policy data
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+# Authentication secrets and local environment files
+session_secret.key
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.env
+.env.*
+!.env.example
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+.venv311/
+venv/
+
+# Demo visitor workspaces, logs, and environments
+/demo/sessions/
+/demo/.venv/
+*.log
+
+# OS/editor artifacts and local design previews
+.DS_Store
+/bastion_kpi_preview.html
+/bastion_kpi_solid_previews.html
+
+/Gemini_Generated_Image_mqsigsmqsigsmqsi.jpeg
+/Pasted 2026-11-13 at 6.19.47 AM.png

@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bastion</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%233dd6f5'/%3E%3Cstop offset='100%25' stop-color='%232ee59d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%230b1220'/%3E%3Cpath d='M16 3L5 7.5v8.2C5 23.4 9.7 28 16 29.8 22.3 28 27 23.4 27 15.7V7.5L16 3z' fill='%23111a2e' stroke='url(%23g)' stroke-width='2.2'/%3E%3Cpath d='M10 10h2.5v2.5h2.2V10h2.6v2.5h2.2V10H22v4.5c0 4.2-2.6 7.3-6 8.6-3.4-1.3-6-4.4-6-8.6V10z' fill='url(%23g)' opacity='.22'/%3E%3Ccircle cx='16' cy='15' r='2.3' fill='%233dd6f5'/%3E%3Ccircle cx='11.5' cy='18.5' r='1.6' fill='%232ee59d'/%3E%3Ccircle cx='20.5' cy='18.5' r='1.6' fill='%232ee59d'/%3E%3Cpath d='M16 15l-4.5 3.5M16 15l4.5 3.5M16 9.5V15' stroke='url(%23g)' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/css/bastion.css">
+<script>
+(function(){
+  const validThemes = ['dark','light','nord','obsidian','emerald','sand','solarized','amber'];
+  const savedTheme = localStorage.getItem('bastion_theme') || localStorage.getItem('warden_theme');
+  if (savedTheme && validThemes.includes(savedTheme)) {
+    document.documentElement.dataset.theme = savedTheme;
+  } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+    document.documentElement.dataset.theme = 'light';
+  } else {
+    document.documentElement.dataset.theme = 'dark';
+  }
+})();
+</script>
+</head>
+<body>
+
+<div class="mob-bar">
+  <div class="brand" id="brandMob" role="button" tabindex="0" title="Bastion — Go to Overview">
+    <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+      <defs>
+        <linearGradient id="bGradMob" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#3dd6f5"/>
+          <stop offset="100%" stop-color="#2ee59d"/>
+        </linearGradient>
+      </defs>
+      <path d="M16 2.5L4.5 7.2v8.8C4.5 23.8 9.4 28.6 16 30.5 22.6 28.6 27.5 23.8 27.5 16V7.2L16 2.5z" fill="rgba(61,214,245,0.10)" stroke="url(#bGradMob)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M9.5 9.8h2.6v2.4h2.6V9.8h2.6v2.4h2.6V9.8h2.6v5c0 4.5-2.8 7.8-6.5 9.2-3.7-1.4-6.5-4.7-6.5-9.2v-5z" fill="url(#bGradMob)" fill-opacity="0.22"/>
+      <circle cx="16" cy="15.2" r="2.2" fill="#3dd6f5"/>
+      <circle cx="11.4" cy="19" r="1.6" fill="#2ee59d"/>
+      <circle cx="20.6" cy="19" r="1.6" fill="#2ee59d"/>
+      <path d="M16 15.2L11.4 19M16 15.2L20.6 19M16 9.8v5.4" stroke="url(#bGradMob)" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-txt">Bastion</span><span class="app-version-label">v0.0.0-dev</span>
+  </div>
+  <button class="mob-toggle" id="mobToggle" aria-label="Toggle Menu">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
+</div>
+<div class="backdrop" id="backdrop"></div>
+
+<nav aria-label="Main">
+  <div class="brand" id="brandNav" role="button" tabindex="0" title="Bastion — Autonomous AI DNS Firewall & Shield">
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+      <defs>
+        <linearGradient id="bGradNav" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#3dd6f5"/>
+          <stop offset="100%" stop-color="#2ee59d"/>
+        </linearGradient>
+      </defs>
+      <path d="M16 2.5L4.5 7.2v8.8C4.5 23.8 9.4 28.6 16 30.5 22.6 28.6 27.5 23.8 27.5 16V7.2L16 2.5z" fill="rgba(61,214,245,0.10)" stroke="url(#bGradNav)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M9.5 9.8h2.6v2.4h2.6V9.8h2.6v2.4h2.6V9.8h2.6v5c0 4.5-2.8 7.8-6.5 9.2-3.7-1.4-6.5-4.7-6.5-9.2v-5z" fill="url(#bGradNav)" fill-opacity="0.22"/>
+      <circle cx="16" cy="15.2" r="2.2" fill="#3dd6f5"/>
+      <circle cx="11.4" cy="19" r="1.6" fill="#2ee59d"/>
+      <circle cx="20.6" cy="19" r="1.6" fill="#2ee59d"/>
+      <path d="M16 15.2L11.4 19M16 15.2L20.6 19M16 9.8v5.4" stroke="url(#bGradNav)" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <span class="brand-txt">Bastion</span><span class="app-version-label">v0.0.0-dev</span>
+  </div>
+  <button data-v="overview" class="on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg><span>Home</span></button>
+  <button data-v="clients"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>Clients &amp; Groups</span></button>
+  <button data-v="rules"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Allow / Deny</span></button>
+  <button data-v="lists"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Blocklists</span></button>
+  <button data-v="defense"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg><span>Defense Center</span></button>
+  <div class="nav-group" id="navSettingsGroup">
+    <button type="button" class="nav-parent" id="navSettingsToggle" aria-expanded="false" aria-controls="navSettingsSub">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2L10 21h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>
+      <span>Settings</span>
+      <svg class="nav-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="nav-submenu" id="navSettingsSub" role="group" aria-label="Settings Submenu" hidden>
+      <button type="button" class="nav-subitem" data-v="security"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Security</span></button>
+      <button type="button" class="nav-subitem" data-v="settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>DNS Settings</span></button>
+      <button type="button" class="nav-subitem" data-v="ai"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg><span>AI Engine</span></button>
+      <button type="button" class="nav-subitem" data-v="appearance"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg><span>Appearance</span></button>
+    </div>
+  </div>
+  <div class="sp"></div>
+  <button id="collapse"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Collapse</span></button>
+</nav>
+
+<main>
+  <div id="updateNotice" class="update-notice" role="status" aria-live="polite" hidden>
+    <span><strong>Bastion update available</strong> <span id="updateNoticeMessage"></span></span>
+    <span class="update-notice-actions">
+      <a id="updateReleaseLink" class="btn sm" href="#" target="_blank" rel="noopener noreferrer" hidden>View release</a>
+      <button type="button" class="btn sm" id="dismissUpdateNotice" aria-label="Dismiss update notice">Dismiss</button>
+    </span>
+  </div>
+<!-- OVERVIEW -->
+<section class="view on" id="v-overview">
+  <div id="anomalyAlertsSection" class="hidden" style="margin-bottom:16px;display:none" hidden>
+    <div class="sec-title">
+      <span>Live Intelligence Alerts</span>
+      <span class="mono" id="anomalyActiveCount" style="font-weight:normal;color:var(--blk);font-size:12px">0 active alerts</span>
+    </div>
+    <div class="anomaly-banner-list" id="anomalyAlertsList"></div>
+  </div>
+
+  <div class="sec-title">
+    <span>Query Actions</span>
+    <div class="hdr-controls">
+      <button id="aiToggleBtn" class="ai-btn" title="Toggle AI Engine & Live AI Evaluation">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>
+        <span id="aiToggleLbl">AI ON</span>
+      </button>
+      <button id="dis" class="prot-btn" aria-haspopup="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 11-12.8 0"/></svg>
+        <span id="disLbl">Protection ON</span>
+      </button>
+    </div>
+  </div>
+  <div class="card">
+    <canvas id="chartA" aria-label="Query actions per second"></canvas>
+    <div class="lg" id="lgA"></div>
+  </div>
+
+  <div class="sec-title" style="margin-top:18px;justify-content:flex-start">
+    <span>Client Activity</span>
+    <span class="mono" id="cN" style="font-weight:normal;color:var(--mut)"></span>
+  </div>
+  <div class="card">
+    <canvas id="chartC" aria-label="Queries per second by client"></canvas>
+    <div class="lg" id="lgC"></div>
+  </div>
+
+  <div id="activeOverridesSection" class="hidden" style="margin-top:18px;display:none" hidden>
+    <div class="sec-title">
+      <span>Active Policy Overrides</span>
+      <span class="mono" id="bpActiveCount" style="font-weight:normal;color:var(--guard);font-size:12px">0 active overrides</span>
+    </div>
+    <div class="card overrides-strip-card">
+      <div class="bypass-active-list" id="bpActiveList"></div>
+    </div>
+  </div>
+
+  <div class="sec-title" style="margin-top:18px">
+    <span>Live traffic</span>
+    <button class="btn sm dan" id="clrh">Clear Query History</button>
+  </div>
+  <div class="card">
+    <div class="filter-bar">
+      <select id="fClient" aria-label="Filter by Client">
+        <option value="">All clients</option>
+      </select>
+      <select id="fDomain" aria-label="Filter by Domain">
+        <option value="">All domains</option>
+      </select>
+      <select id="fCategory" aria-label="Filter by Category">
+        <option value="">All categories</option>
+      </select>
+      <select id="fAction" aria-label="Filter by Action">
+        <option value="">All actions</option>
+        <option value="allow">Allow</option>
+        <option value="blocked">All Blocked</option>
+        <option value="block_static">Shield Block</option>
+        <option value="block_ai">AI Block</option>
+      </select>
+      <select id="rowLimit" aria-label="Row limit">
+        <option value="25">25 rows</option>
+        <option value="50" selected>50 rows</option>
+        <option value="100">100 rows</option>
+        <option value="500">500 rows</option>
+        <option value="1000">1000 rows</option>
+      </select>
+      <button class="btn sm" id="fReset" title="Reset all filters">Reset</button>
+      <span id="hold" class="mono" style="margin-left:auto;color:var(--mut);font-size:11px" hidden>paused while hovering</span>
+    </div>
+    <div class="tw" id="tw"><table id="tTr"></table></div>
+  </div>
+</section>
+
+<!-- CLIENTS & GROUPS -->
+<section class="view" id="v-clients">
+  <header class="top">
+    <h1>Clients &amp; Groups</h1>
+    <div class="sw">
+      <button class="btn ok" id="openCreateGrpBtn">+ Create Group</button>
+      <button class="btn pri" id="scanArpBtn" title="Trigger immediate ARP & Reverse DNS scan">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Scan ARP / PTR</span>
+      </button>
+    </div>
+  </header>
+  <p class="tab-description-header">Identify devices on your network, merge IPv4/IPv6 addresses into unified client profiles, and organize devices into groups to apply shared service blocks and filtering policies.</p>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="grp-bar" id="grpBar"></div>
+  </div>
+
+  <div class="card">
+    <div class="filter-bar">
+      <input id="clSearch" placeholder="Filter by device name, IP, MAC, or hostname…" aria-label="Filter Discovered Devices" style="flex:1;min-width:200px">
+      <select id="clFilterGroup" aria-label="Filter by Group">
+        <option value="">All Devices</option>
+      </select>
+      <select id="clFilterState" aria-label="Filter by Activity">
+        <option value="">All statuses</option>
+        <option value="active">Active (Last 15m)</option>
+        <option value="idle">Idle</option>
+      </select>
+      <button class="btn sm" id="clFilterReset">Reset</button>
+      <span class="mono" id="clTotalCount" style="margin-left:auto;color:var(--mut);font-size:11px">0 devices</span>
+    </div>
+    <div class="tw tall">
+      <table id="tClients"></table>
+    </div>
+  </div>
+</section>
+
+<!-- ALLOW / DENY -->
+<section class="view" id="v-rules">
+  <header class="top">
+    <h1>Allow / Deny</h1>
+    <div class="sw">
+      <span class="mono" id="nbCount" style="color:var(--mut);font-size:12px">0 custom rules</span>
+    </div>
+  </header>
+  <p class="tab-description-header">Create custom domain allow/deny rules and apply time-bound or indefinite Temporary Bypass and Block All Access overrides to specific clients or groups.</p>
+
+  <div class="sec-title">
+    <span>Client &amp; Group Policy Overrides</span>
+    <span class="mono" id="polOverridesCount" style="font-weight:normal;color:var(--mut);font-size:12px">No active overrides</span>
+  </div>
+  <div class="card override-card" style="margin-bottom:16px">
+    <div class="override-controls-bar" id="polOverrideControls">
+      <div class="segmented-control" id="bpActionSeg" role="group" aria-label="Override Action">
+        <button type="button" class="pill-btn bypass-pill active" data-ov-action="bypass">Temp Bypass</button>
+        <button type="button" class="pill-btn block-pill" data-ov-action="block_all">Block All Access</button>
+      </div>
+      <select id="bpTargetSel" aria-label="Select Client or Group for Policy Override">
+        <option value="">Select Client or Group…</option>
+      </select>
+      <div class="segmented-control" id="bpDurSeg" role="group" aria-label="Override Duration">
+        <button type="button" class="pill-btn active" data-ov-dur="15m">15m</button>
+        <button type="button" class="pill-btn" data-ov-dur="30m">30m</button>
+        <button type="button" class="pill-btn" data-ov-dur="60m">60m</button>
+        <button type="button" class="pill-btn" data-ov-dur="indefinite">Indefinite</button>
+        <button type="button" class="pill-btn" data-ov-dur="custom">Custom</button>
+      </div>
+      <div class="custom-dur-inline hidden" id="bpCustomWrap" hidden>
+        <input id="bpCustomMins" type="number" min="1" max="10080" value="45" class="mono" placeholder="Minutes" aria-label="Custom minutes">
+        <span class="unit-lbl">min</span>
+      </div>
+      <input id="bpReasonIn" class="override-reason-in" placeholder="Optional note (e.g. Homework, Troubleshooting)…" aria-label="Override Reason">
+      <button type="button" class="btn override-apply-btn bypass-mode" id="bpApplyBtn">Activate Temp Bypass</button>
+    </div>
+    <div class="bypass-active-list hidden" id="polActiveOverridesList" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line);display:none" hidden></div>
+  </div>
+
+  <div class="sec-title">
+    <span>Group Policy &amp; Service Blocking (Select a group to configure)</span>
+    <span class="mono" id="polActiveGrpSummary" style="font-weight:normal;color:var(--mut);font-size:12px">Group: All</span>
+  </div>
+  <div class="card" style="margin-bottom:12px">
+    <div class="grp-bar" id="polGrpBar"></div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <div class="filter-bar" style="margin-bottom:12px">
+      <input id="svcSearch" placeholder="Search services (e.g. TikTok, YouTube, Roblox, Discord)…" aria-label="Search services" style="flex:1;min-width:190px">
+      <div class="cat-pills" id="svcCatPills">
+        <button class="cat-pill on" data-cat="">All</button>
+        <button class="cat-pill" data-cat="Social Media">Social Media</button>
+        <button class="cat-pill" data-cat="Streaming">Streaming</button>
+        <button class="cat-pill" data-cat="Gaming">Gaming</button>
+        <button class="cat-pill" data-cat="Messaging & AI">Messaging &amp; AI</button>
+      </div>
+      <div class="row" style="gap:6px;margin-left:auto">
+        <button class="btn sm dan" id="svcBlockViewBtn" title="Block all currently visible services for this group">Block All in View</button>
+        <button class="btn sm ok" id="svcUnblockAllBtn" title="Unblock all services for this group">Unblock All</button>
+      </div>
+    </div>
+    <div class="svc-grid" id="svcGrid"></div>
+  </div>
+
+  <div class="sec-title">
+    <span>Group-Targeted Custom Domain Rules (Explicit Allow overrides Kill-Switch &amp; Service Blocks)</span>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    <h2>Add Domain Override (Exact, Wildcard, or Regex)</h2>
+    <div class="row">
+      <input id="nbIn" placeholder="example.com, *.example.com, or ^(.+\.)?example\.com$" aria-label="Custom domain pattern" style="flex:2.2;min-width:220px" class="mono">
+      <button type="button" class="multi-grp-btn" id="nbGroupBtn" title="Select one or more target client groups for this rule">
+        <span id="nbGroupBtnLbl">Groups: All</span>
+        <b>▾</b>
+      </button>
+      <label class="row" style="gap:6px;cursor:pointer;font-size:12px;user-select:none">
+        <input type="checkbox" id="nbAutoRegex">
+        <span>Auto-Regex (`^(.+\.)?domain$`)</span>
+      </label>
+      <button class="btn sm" id="nbPreviewRegex" title="Convert input to Regex in box">Convert to Regex</button>
+      <button class="btn ok" id="nbAddAllowBtn">Add Allow</button>
+      <button class="btn dan" id="nbAddBlockBtn">Add Block</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filter-bar">
+      <input id="nbSearch" placeholder="Filter patterns or notes…" aria-label="Filter Custom Domain Rules" style="flex:1;min-width:160px">
+      <select id="nbFilterGroup" aria-label="Filter by Target Group">
+        <option value="">All Groups</option>
+      </select>
+      <select id="nbFilterType" aria-label="Filter by Pattern Type">
+        <option value="">All types</option>
+        <option value="Exact">Exact</option>
+        <option value="Wildcard">Wildcard</option>
+        <option value="Regex">Regex</option>
+      </select>
+      <select id="nbFilterRule" aria-label="Filter by Rule Action">
+        <option value="">All rules (Allow &amp; Block)</option>
+        <option value="allow">Allow rules only</option>
+        <option value="block">Block rules only</option>
+      </select>
+      <button class="btn sm" id="nbResetBtn">Reset</button>
+    </div>
+    <div class="tw" style="max-height:380px">
+      <table id="tWhitelist"></table>
+    </div>
+  </div>
+</section>
+
+<!-- AI ENGINE -->
+<section class="view" id="v-ai">
+  <header class="top">
+    <div class="ai-hdr-group">
+      <h1>AI Engine</h1>
+      <div class="ai-switch-box">
+        <button class="tg" id="aiTabSwitch" role="switch" aria-checked="true" aria-label="Enable or Disable AI"></button>
+        <span id="aiTabSwitchLbl" style="font-weight:600;font-size:12px">AI Enabled</span>
+      </div>
+      <div class="ai-agg-box">
+        <label for="agg" style="font-weight:600">Aggression</label>
+        <input type="range" id="agg" min="1" max="10" value="7" style="width:110px">
+        <b class="mono" id="aggv" style="color:var(--tx)">7</b>
+      </div>
+    </div>
+    <div class="sw">
+      <button class="btn dan" id="flushAiBtn">Flush AI Blocklist</button>
+    </div>
+  </header>
+  <p class="tab-description-header">Tune Bastion's local heuristic and AI domain classification thresholds to catch newly generated tracking, telemetry, and algorithmic domains in real time.</p>
+
+  <div class="card">
+    <div class="filter-bar">
+      <select id="aiFilterDomain" aria-label="Filter by AI Domain">
+        <option value="">All domains</option>
+      </select>
+      <select id="aiFilterType" aria-label="Filter by Rule Type">
+        <option value="">All types</option>
+        <option value="Exact">Exact</option>
+        <option value="Wildcard">Wildcard</option>
+      </select>
+      <select id="aiFilterCat" aria-label="Filter by Category">
+        <option value="">All categories</option>
+      </select>
+      <select id="aiFilterState" aria-label="Filter by Rule State">
+        <option value="">All rules</option>
+        <option value="active">Blocking (Active)</option>
+        <option value="allowed">Allowed (Bypassed)</option>
+      </select>
+      <select id="aiRowLimit" aria-label="AI Row limit">
+        <option value="25">25 rows</option>
+        <option value="50" selected>50 rows</option>
+        <option value="100">100 rows</option>
+        <option value="500">500 rows</option>
+        <option value="1000">1000 rows</option>
+      </select>
+      <button class="btn sm" id="aiFilterReset" title="Reset AI filters">Reset</button>
+      <span class="mono" id="aiRuleCount" style="margin-left:auto;color:var(--mut);font-size:11px">0 rules</span>
+    </div>
+    <div class="tw tall"><table id="tAi"></table></div>
+  </div>
+</section>
+
+<!-- BLOCKLISTS & SHIELD (MODULAR MOUNT CONTAINER — RENDERED BY static/js/blocklists.js) -->
+<section class="view" id="v-lists"></section>
+
+<!-- PHASE 7: DEFENSE CENTER (MODULAR MOUNT CONTAINER — RENDERED BY static/js/defense.js) -->
+<section class="view" id="v-defense"></section>
+
+<!-- DNS SETTINGS -->
+<section class="view" id="v-settings">
+  <header class="top">
+    <h1>DNS Settings</h1>
+    <div class="sw">
+      <span class="mono" id="activeUpstreamsBadge" style="color:var(--mut);font-size:12px">Active: 1.1.1.1, 8.8.8.8</span>
+    </div>
+  </header>
+  <p class="tab-description-header">Configure upstream DNS servers, routing strategy (failover or fastest parallel), local reverse DNS forwarding, cache behavior, and blocking response modes.</p>
+
+  <div class="dns-grid">
+    <div class="card">
+      <h2>
+        <span>Upstream DNS &amp; Routing</span>
+        <small>Supports IP, IP:PORT, DoT &amp; DoH</small>
+      </h2>
+
+      <div class="set-row">
+        <label class="lbl">Provider Presets (Click to toggle)</label>
+        <div class="preset-grid" id="upPresetsGrid">
+          <div class="preset-card on" data-preset="cloudflare">
+            <div class="p-info"><b>Cloudflare</b><small>1.1.1.1 / 1.0.0.1</small></div>
+            <button type="button" class="tg" role="switch" aria-checked="true" tabindex="-1"></button>
+          </div>
+          <div class="preset-card" data-preset="quad9">
+            <div class="p-info"><b>Quad9</b><small>9.9.9.9 / 149.112.112.112</small></div>
+            <button type="button" class="tg" role="switch" aria-checked="false" tabindex="-1"></button>
+          </div>
+          <div class="preset-card on" data-preset="google">
+            <div class="p-info"><b>Google</b><small>8.8.8.8 / 8.8.4.4</small></div>
+            <button type="button" class="tg" role="switch" aria-checked="true" tabindex="-1"></button>
+          </div>
+          <div class="preset-card" data-preset="opendns">
+            <div class="p-info"><b>OpenDNS</b><small>208.67.222.222</small></div>
+            <button type="button" class="tg" role="switch" aria-checked="false" tabindex="-1"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <label class="lbl" for="customUpstreams">
+          <span>Custom Upstream Targets (Evaluated first)</span>
+          <span class="mono" style="font-size:10px">e.g. 127.0.0.1:5335, tls://1.1.1.1</span>
+        </label>
+        <input id="customUpstreams" class="mono" placeholder="127.0.0.1:5335, https://cloudflare-dns.com/dns-query">
+      </div>
+
+      <div class="set-cols-2">
+        <div class="set-row">
+          <label class="lbl" for="routingStrategy">Routing Strategy</label>
+          <select id="routingStrategy" style="max-width:none;width:100%">
+            <option value="failover">Failover (Primary → Secondary)</option>
+            <option value="parallel">Parallel Fastest (Race All)</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <label class="lbl" for="bootstrapDns">Bootstrap DNS (for DoH/DoT)</label>
+          <input id="bootstrapDns" class="mono" placeholder="1.1.1.1, 9.9.9.9">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Conditional Forwarding &amp; Local PTR</span>
+        <small>LAN Hostname Discovery</small>
+      </h2>
+
+      <div class="set-row">
+        <label class="lbl" for="srvIp">Bastion Server LAN IP</label>
+        <input id="srvIp" class="mono" placeholder="192.168.1.2">
+      </div>
+
+      <div class="set-row-inline">
+        <div class="s-txt">
+          <b>Enable Conditional Forwarding</b>
+          <small>Forward local domain &amp; private reverse PTR queries to router</small>
+        </div>
+        <button type="button" class="tg" id="condEnabledBtn" role="switch" aria-checked="false"></button>
+      </div>
+
+      <div class="set-row">
+        <label class="lbl" for="condRouterIp">Router / Local DNS Server (IP or IP:PORT)</label>
+        <input id="condRouterIp" class="mono" placeholder="192.168.1.1">
+      </div>
+
+      <div class="set-cols-2">
+        <div class="set-row">
+          <label class="lbl" for="condCidr">Local CIDR Subnet</label>
+          <input id="condCidr" class="mono" placeholder="192.168.0.0/16">
+        </div>
+        <div class="set-row">
+          <label class="lbl" for="condDomain">Local Domain Suffix</label>
+          <input id="condDomain" class="mono" placeholder="lan">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>DNS Cache &amp; Performance</span>
+        <button type="button" class="btn sm dan" id="flushDnsCacheBtn">Flush DNS Cache</button>
+      </h2>
+
+      <div class="cache-metrics">
+        <div><span>Cached Entries</span><b id="cStatSize">0</b></div>
+        <div><span>Hit Rate</span><b id="cStatRate" style="color:var(--ok)">0.0%</b></div>
+        <div><span>Hits / Misses</span><b id="cStatHM">0 / 0</b></div>
+      </div>
+
+      <div class="set-row-inline">
+        <div class="s-txt">
+          <b>Enable In-Memory DNS Cache</b>
+          <small>Serves repeated DNS lookups directly from RAM</small>
+        </div>
+        <button type="button" class="tg" id="cacheEnabledBtn" role="switch" aria-checked="true"></button>
+      </div>
+
+      <div class="set-row-inline">
+        <div class="s-txt">
+          <b>Optimistic Caching</b>
+          <small>Serve expired entries immediately while refreshing asynchronously</small>
+        </div>
+        <button type="button" class="tg" id="optimisticCacheBtn" role="switch" aria-checked="true"></button>
+      </div>
+
+      <div class="set-cols-3">
+        <div class="set-row">
+          <label class="lbl" for="cacheMaxEntries">Max Entries</label>
+          <input id="cacheMaxEntries" type="number" min="100" max="500000" value="10000" class="mono">
+        </div>
+        <div class="set-row">
+          <label class="lbl" for="cacheMinTtl">Min TTL (sec)</label>
+          <input id="cacheMinTtl" type="number" min="0" max="86400" value="60" class="mono">
+        </div>
+        <div class="set-row">
+          <label class="lbl" for="cacheMaxTtl">Max TTL (sec)</label>
+          <input id="cacheMaxTtl" type="number" min="60" max="604800" value="86400" class="mono">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Blocking Response, Security &amp; AI</span>
+        <small>Instant Hot-Reload</small>
+      </h2>
+
+      <div class="set-row">
+        <label class="lbl">Blocked Domain Response Mode</label>
+        <div class="segmented-control" id="blockingModeGroup" role="group" aria-label="Blocked Domain Response Mode">
+          <button type="button" class="pill-btn active" data-bmode="zero_ip">0.0.0.0 / :: (Null IP)</button>
+          <button type="button" class="pill-btn" data-bmode="nxdomain">NXDOMAIN</button>
+        </div>
+      </div>
+
+      <div class="set-row-inline">
+        <div class="s-txt">
+          <b>Request DNSSEC Records (EDNS0 DO Bit)</b>
+          <small>Sets the DNSSEC OK bit on upstream queries. Bastion does not validate signatures locally; the selected upstream resolver controls validation.</small>
+        </div>
+        <button type="button" class="tg" id="dnssecEnabledBtn" role="switch" aria-checked="false"></button>
+      </div>
+
+      <div class="set-cols-2">
+        <div class="set-row">
+          <label class="lbl" for="rateLimitQps">Per-Client Rate Limit (QPS, 0 = off)</label>
+          <input id="rateLimitQps" type="number" min="0" max="10000" value="0" class="mono">
+        </div>
+        <div class="set-row">
+          <label class="lbl" for="model">Gemini AI Model Identifier</label>
+          <input id="model" class="mono" placeholder="gemini-3.5-flash-lite">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sticky-save-bar">
+    <span style="font-size:12px;color:var(--mut)">All DNS settings save to <code class="mono">shield.db</code> and apply to port 53 immediately without restarting.</span>
+    <div class="row" style="gap:8px">
+      <button type="button" class="btn" id="reloadSettingsBtn">Reset</button>
+      <button type="button" class="btn pri" id="save">Save &amp; Apply Settings</button>
+    </div>
+  </div>
+</section>
+
+<!-- PERIMETER SECURITY, GEOFENCING & ENCRYPTED UPSTREAMS -->
+<section class="view" id="v-security">
+  <header class="top">
+    <h1>Security</h1>
+    <div class="sw">
+      <span class="mono" id="secHeaderBadge" style="color:var(--ok);font-size:12px">LAN-Only • US Geofence Ready</span>
+    </div>
+  </header>
+  <p class="tab-description-header">Harden Bastion's perimeter by restricting queries to local private subnets, locking upstream resolution to approved countries, and enabling encrypted DNS-over-TLS or DNS-over-HTTPS.</p>
+
+  <div class="bl-summary sec-summary-bar" style="margin-bottom:16px">
+    <div class="bl-stat">
+      <span>Inbound Perimeter Mode</span>
+      <b class="mono" id="secSumBindMode" style="font-size:15px;color:var(--ok)">LAN Only (RFC 1918)</b>
+      <small id="secSumDropsSub">External WAN Probes Dropped: <b class="mono" id="secSumDropsCount">0</b></small>
+    </div>
+    <div class="bl-stat">
+      <span>Upstream Country Geofence</span>
+      <b class="mono" id="secSumGeoState" style="font-size:15px">Disabled (US Ready)</b>
+      <small id="secSumGeoSub">Allowed Region: <b class="mono" id="secSumCountry">US (United States)</b></small>
+    </div>
+    <div class="bl-stat">
+      <span>Upstream Transport Encryption</span>
+      <b class="mono" id="secSumProto" style="font-size:15px">Plaintext UDP/TCP (:53)</b>
+      <small id="secSumTlsSub">Handshake / Latency: <b class="mono" id="secSumLatency">–</b></small>
+    </div>
+  </div>
+
+  <div class="settings-grid">
+    <div class="card">
+      <h2>
+        <span>Perimeter &amp; Subnet Lock</span>
+        <small id="secPerimeterBadge" class="sec-pill-badge ok">Inbound Port 53 Gate</small>
+      </h2>
+
+      <div class="set-row">
+        <label class="lbl">
+          <span>Allowed Source Subnets (UDP &amp; TCP Port 53)</span>
+          <span class="mono" style="font-weight:normal">O(1) In-Memory Filter</span>
+        </label>
+        <div class="segmented-control" id="secBindModeGroup" role="group" aria-label="Inbound Perimeter Binding Mode">
+          <button type="button" class="pill-btn active" data-bmode="lan_only">LAN Only (Recommended)</button>
+          <button type="button" class="pill-btn" data-bmode="custom_subnets">Custom CIDRs</button>
+          <button type="button" class="pill-btn block-pill" data-bmode="all_interfaces">All Interfaces</button>
+        </div>
+        <small style="font-size:11px;color:var(--mut);line-height:1.4">
+          The UDP/TCP DNS listeners accept IPv4 and IPv6. LAN Only and Custom CIDRs drop sources outside their allowed ranges. All Interfaces accepts any source that can reach port 53; use a firewall or router ACL to prevent public exposure. For a LAN using globally addressed IPv6, add its local prefix under Custom CIDRs.
+        </small>
+      </div>
+
+      <div id="secAllInterfacesWarn" class="sec-warn-banner hidden" style="display:none" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>
+          <b>Open Resolver Warning:</b> Accepting queries from <code>All Interfaces</code> allows public WAN source IPs if port 53 is exposed to the internet. Use <b>LAN Only</b> unless running on an isolated cloud VPN.
+        </div>
+      </div>
+
+      <div class="set-row" id="secCustomCidrsWrap">
+        <label class="lbl" for="secCustomCidrsInput">
+          <span>Allowed CIDR Subnets</span>
+          <span class="mono" id="secActiveCidrCount" style="font-weight:normal">RFC 1918 + Loopback</span>
+        </label>
+        <input id="secCustomCidrsInput" class="mono" placeholder="192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, fd00::/8">
+        <small style="font-size:11px;color:var(--mut)">Comma-separated IPv4/IPv6 CIDRs allowed when <b>Custom CIDRs</b> mode is active; loopback is always preserved. The DNS listeners accept both IPv4 and IPv6 queries.</small>
+      </div>
+
+      <div class="sec-status-box">
+        <div class="sec-status-row">
+          <span>Blocked External / WAN Probes</span>
+          <b class="mono" id="secPerimeterDropsCount" style="color:var(--guard)">0 dropped</b>
+        </div>
+        <div id="secRecentDropsList" class="sec-drops-list">
+          <div class="sec-empty-note">No unauthorized external WAN probes detected on port 53.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Country / Region Upstream Geofence</span>
+        <small id="secGeoBadge" class="sec-pill-badge">ISO 3166-1 Lock</small>
+      </h2>
+
+      <div class="set-row-inline">
+        <div class="s-txt">
+          <b>Enforce Country / Region Upstream Lock</b>
+          <small>Block DNS forwarding to any upstream resolver IP outside your selected country</small>
+        </div>
+        <button type="button" class="tg" id="secGeoLockBtn" role="switch" aria-checked="false"></button>
+      </div>
+
+      <div class="set-cols-2">
+        <div class="set-row">
+          <label class="lbl" for="secCountrySelect">Allowed Upstream Country</label>
+          <select id="secCountrySelect" class="mono" style="width:100%">
+            <option value="US" selected>US — United States (Default)</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <label class="lbl">Unverified IP Policy</label>
+          <div class="segmented-control" id="secGeoStrictGroup" role="group" aria-label="Geofence Strict Mode">
+            <button type="button" class="pill-btn active" data-gstrict="1">Strict Block</button>
+            <button type="button" class="pill-btn" data-gstrict="0">Allow Unverified</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <div class="lbl">
+          <span>Active Upstream Geolocation Verification</span>
+          <button type="button" class="btn sm" id="secVerifyUpstreamsBtn">Verify Upstreams Now</button>
+        </div>
+        <div id="secGeoUpstreamBadges" class="sec-geo-badges-list"></div>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>
+        <span>Upstream Encryption (DNS-over-TLS &amp; DNS-over-HTTPS)</span>
+        <small id="secTlsHandshakeBadge" class="sec-pill-badge">Transport Security</small>
+      </h2>
+
+      <div class="set-row">
+        <label class="lbl">
+          <span>Outbound DNS Transport Protocol</span>
+          <span class="mono" id="secActiveProtoHint" style="font-weight:normal;color:var(--accent)">Port 53 UDP/TCP</span>
+        </label>
+        <div class="segmented-control" id="secProtoGroup" role="group" aria-label="Outbound DNS Transport Protocol">
+          <button type="button" class="pill-btn active" data-uproto="udp">Plaintext DNS (UDP/TCP :53)</button>
+          <button type="button" class="pill-btn" data-uproto="dot">DNS-over-TLS (DoT :853)</button>
+          <button type="button" class="pill-btn" data-uproto="doh">DNS-over-HTTPS (DoH :443)</button>
+        </div>
+      </div>
+
+      <div class="set-cols-2" style="margin-top:4px">
+        <div class="set-row" id="secDotConfigWrap">
+          <label class="lbl" for="secDotSniInput">
+            <span>Custom DoT TLS Hostname (SNI)</span>
+            <span class="mono" style="font-weight:normal">Port 853 Strict TLS</span>
+          </label>
+          <input id="secDotSniInput" class="mono" placeholder="e.g., cloudflare-dns.com, dns.quad9.net, dns.google">
+          <small style="font-size:11px;color:var(--mut)">Used for TLS certificate verification on custom DoT IPs (Curated presets automatically apply their official SNI).</small>
+        </div>
+
+        <div class="set-row" id="secDohConfigWrap">
+          <label class="lbl" for="secDohUrlInput">
+            <span>Custom DoH Endpoint URL (RFC 8484)</span>
+            <span class="mono" style="font-weight:normal">HTTPS POST Wireformat</span>
+          </label>
+          <input id="secDohUrlInput" class="mono" placeholder="e.g., https://cloudflare-dns.com/dns-query">
+          <small style="font-size:11px;color:var(--mut)">Optional custom RFC 8484 DoH URL. Leave blank to use the DoH endpoints of your selected Upstream Presets.</small>
+        </div>
+      </div>
+
+      <div class="sec-tls-status-panel" id="secTlsStatusBox">
+        <div class="sec-tls-col">
+          <span>Active Transport</span>
+          <b class="mono" id="secTlsProtoVal">Plaintext UDP/TCP</b>
+        </div>
+        <div class="sec-tls-col">
+          <span>Primary Endpoint</span>
+          <b class="mono" id="secTlsEndpointVal">1.1.1.1:53</b>
+        </div>
+        <div class="sec-tls-col">
+          <span>TLS / SNI Verification</span>
+          <b class="mono" id="secTlsCipherVal">Plaintext (Unencrypted)</b>
+        </div>
+        <div class="sec-tls-col">
+          <span>Handshake Latency</span>
+          <b class="mono" id="secTlsLatencyVal">–</b>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sticky-save-bar">
+    <span style="font-size:12px;color:var(--mut)">Perimeter subnet filters, Country Geofence rules, and DoT/DoH transport hot-reload in memory immediately without restarting Bastion.</span>
+    <div class="row" style="gap:8px">
+      <button type="button" class="btn" id="secReloadBtn">Reset</button>
+      <button type="button" class="btn pri" id="secSaveBtn">Save &amp; Apply Security Policy</button>
+    </div>
+  </div>
+</section>
+
+<!-- SETTINGS -> APPEARANCE & THEME ENGINE -->
+<section class="view" id="v-appearance">
+  <header class="top">
+    <h1>Appearance</h1>
+    <div class="sw">
+      <span class="mono" id="activeThemeBadge" style="color:var(--accent);font-size:12px">Active Theme: Bastion Dark</span>
+    </div>
+  </header>
+  <p class="tab-description-header">Customize Bastion's visual theme and color palette. Your selected theme applies immediately across all dashboards, modals, and live telemetry charts and persists automatically in your browser.</p>
+
+  <div class="sec-title">
+    <span>Theme &amp; Color Palette Gallery (8 Built-In Themes)</span>
+    <span class="mono" style="font-weight:normal;color:var(--mut);font-size:12px">Instant Live Preview • Zero-Flash Persistence</span>
+  </div>
+  <div class="theme-swatch-grid" id="themeSwatchGrid" role="radiogroup" aria-label="Bastion Color Themes"></div>
+</section>
+</main>
+
+<footer>
+  <span><i class="dot" id="live"></i><b id="liveTxt">Connecting</b></span>
+  <span>Total queries <b class="mono" id="k0">0</b></span>
+  <span>Blocked <b class="mono" id="k1">0</b></span>
+  <span>Block rate <b class="mono" id="k3">0%</b></span>
+  <span class="hide-s">Shield rules <b class="mono" id="sRules">0</b></span>
+</footer>
+
+<div id="dmenu" role="menu" hidden>
+  <button data-s="0">Disable indefinitely</button>
+  <button data-s="30">For 30 seconds</button>
+  <button data-s="300">For 5 minutes</button>
+  <button data-s="1800">For 30 minutes</button>
+  <div class="row"><input id="dnum" type="number" min="1" value="10" style="width:68px" aria-label="Custom duration"><select id="dun" aria-label="Unit"><option value="1">sec</option><option value="60" selected>min</option><option value="3600">hours</option></select><button class="btn sm" id="dgo">Start</button></div>
+</div>
+
+<div id="grpPop" role="menu" hidden></div>
+<div id="ruleGrpPop" role="menu" hidden></div>
+<div id="qwPop" role="menu" hidden></div>
+
+<!-- Create Group Modal -->
+<div class="modal-backdrop" id="createGrpModal" role="dialog" aria-modal="true" aria-labelledby="cgModalTitle" hidden>
+  <div class="modal-card med">
+    <h3 id="cgModalTitle" style="margin-bottom:12px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Create Client Group</span>
+    </h3>
+
+    <div class="cg-body">
+      <div class="cg-field">
+        <label class="lbl" for="cgNameIn">Group Name</label>
+        <input id="cgNameIn" placeholder="e.g., Kids, IoT, Work, Guests…" autocomplete="off">
+      </div>
+
+      <div class="cg-field">
+        <label class="lbl">
+          <span>Select Clients</span>
+          <span class="mono" id="cgClientSelCount" style="font-weight:normal;font-size:11px">0 selected</span>
+        </label>
+        <div class="cg-box" id="cgClientsList"></div>
+      </div>
+
+      <div class="cg-field" id="cgSourceGroupsWrap" hidden>
+        <label class="lbl">
+          <span>Include / Copy Members From Existing Groups</span>
+          <span class="mono" id="cgGrpSelCount" style="font-weight:normal;font-size:11px">0 selected</span>
+        </label>
+        <div class="cg-box" id="cgSourceGroupsList" style="max-height:130px"></div>
+      </div>
+    </div>
+
+    <div class="modal-actions" style="border-top:1px solid var(--line);padding-top:12px">
+      <button class="btn" id="cgCancelBtn">Cancel</button>
+      <button class="btn pri" id="cgSaveBtn">Save Group</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Group Modal -->
+<div class="modal-backdrop" id="delGrpModal" role="dialog" aria-modal="true" aria-labelledby="delGrpTitle" hidden>
+  <div class="modal-card">
+    <h3 id="delGrpTitle">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span>Delete Group?</span>
+    </h3>
+    <p id="delGrpMsg">Are you sure you want to delete this group? Any clients left without a group will automatically be reassigned to the default "All" group.</p>
+    <div class="modal-actions">
+      <button class="btn" id="delGrpCancelBtn">Cancel</button>
+      <button class="btn dan-solid" id="delGrpConfirmBtn">Delete Group</button>
+    </div>
+  </div>
+</div>
+
+<!-- Clear Query History Modal -->
+<div class="modal-backdrop" id="clrModal" role="dialog" aria-modal="true" aria-labelledby="clrModalTitle" hidden>
+  <div class="modal-card">
+    <h3 id="clrModalTitle">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span>Clear Query History?</span>
+    </h3>
+    <p>This will permanently delete all logged DNS queries and reset traffic counters. This action cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn" id="clrCancelBtn">Cancel</button>
+      <button class="btn dan-solid" id="clrConfirmBtn">Clear History</button>
+    </div>
+  </div>
+</div>
+
+<!-- Flush AI Blocklist Modal -->
+<div class="modal-backdrop" id="flushModal" role="dialog" aria-modal="true" aria-labelledby="flushModalTitle" hidden>
+  <div class="modal-card">
+    <h3 id="flushModalTitle">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span>Flush AI Blocklist?</span>
+    </h3>
+    <p>This will permanently remove all cached AI domain and wildcard rules, forcing the AI Engine to re-evaluate uncategorized domains from scratch. This action cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn" id="flushCancelBtn">Cancel</button>
+      <button class="btn dan-solid" id="flushConfirmBtn">Flush Blocklist</button>
+    </div>
+  </div>
+</div>
+
+<!-- Single-Client Inspector Modal -->
+<div class="modal-backdrop" id="clientInspectModal" role="dialog" aria-modal="true" aria-labelledby="ciTitle" hidden>
+  <div class="modal-card wide inspector-modal-card">
+    <div class="modal-header">
+      <h3 id="ciTitle" style="margin:0">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+        <span id="ciHeaderName">Client Inspector</span>
+      </h3>
+      <div class="modal-header-actions">
+        <button class="btn sm modal-hdr-btn" id="ciRefreshBtn" title="Refresh client traffic">Refresh</button>
+        <button class="btn sm modal-hdr-btn modal-close-btn" id="ciCloseBtn" aria-label="Close Client Inspector" title="Close (Esc)">×</button>
+      </div>
+    </div>
+
+    <div class="modal-body">
+      <div class="inspector-top">
+        <div class="inspector-meta">
+          <div class="inspector-box">
+            <span>Display Name</span>
+            <b id="ciMetaDisplay">–</b>
+          </div>
+          <div class="inspector-box">
+            <span>IP Addresses</span>
+            <b class="mono" id="ciMetaIp">–</b>
+          </div>
+          <div class="inspector-box">
+            <span>MAC Address</span>
+            <b class="mono" id="ciMetaMac" style="color:var(--accent)">–</b>
+          </div>
+          <div class="inspector-box">
+            <span>Auto Hostname</span>
+            <b class="mono" id="ciMetaHost">–</b>
+          </div>
+          <div class="inspector-box">
+            <span>Groups</span>
+            <div class="row" id="ciMetaGroups" style="gap:4px;margin-top:1px"></div>
+          </div>
+          <div class="inspector-box">
+            <span>Last Seen</span>
+            <b id="ciMetaSeen">–</b>
+          </div>
+        </div>
+
+        <div class="inspector-rename">
+          <label for="ciCustomNameIn" style="font-weight:600;font-size:12px;color:var(--mut)">Custom Name</label>
+          <input id="ciCustomNameIn" placeholder="Assign a custom friendly name (leave blank to revert)…" style="flex:1;min-width:180px">
+          <button class="btn sm pri" id="ciSaveNameBtn">Save Name</button>
+          <span class="mono" id="ciTrafficStats" style="margin-left:auto;color:var(--mut);font-size:11px">0 queries</span>
+        </div>
+
+        <div class="inspector-override-panel" id="ciBypassWrap">
+          <div class="io-panel-head">
+            <div class="io-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
+              <span>Client Policy Override</span>
+            </div>
+            <div id="ciOverrideStatus" class="ci-override-status hidden" style="display:none" hidden></div>
+          </div>
+          <div class="override-controls-bar" id="ciOverrideControls">
+            <div class="segmented-control" id="ciActionSeg" role="group" aria-label="Client Override Action">
+              <button type="button" class="pill-btn bypass-pill active" data-ci-action="bypass">Temp Bypass</button>
+              <button type="button" class="pill-btn block-pill" data-ci-action="block_all">Block All Access</button>
+            </div>
+            <div class="segmented-control" id="ciDurSeg" role="group" aria-label="Client Override Duration">
+              <button type="button" class="pill-btn active" data-ci-dur="15m">15m</button>
+              <button type="button" class="pill-btn" data-ci-dur="30m">30m</button>
+              <button type="button" class="pill-btn" data-ci-dur="60m">60m</button>
+              <button type="button" class="pill-btn" data-ci-dur="indefinite">Indefinite</button>
+              <button type="button" class="pill-btn" data-ci-dur="custom">Custom</button>
+            </div>
+            <div class="custom-dur-inline hidden" id="ciCustomWrap" hidden>
+              <input id="ciCustomMins" type="number" min="1" max="10080" value="45" class="mono" placeholder="Minutes" aria-label="Custom minutes">
+              <span class="unit-lbl">min</span>
+            </div>
+            <button type="button" class="btn override-apply-btn bypass-mode" id="ciApplyOverrideBtn">Activate Temp Bypass</button>
+          </div>
+        </div>
+
+        <div class="inspector-services-panel" id="ciServicesWrap">
+          <div class="io-panel-head">
+            <div class="io-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+              <span>Blocked Services</span>
+              <span class="mono" id="ciSvcSummary" style="font-weight:normal;color:var(--mut);font-size:11px">0 blocked</span>
+            </div>
+            <div class="row" style="gap:6px">
+              <input id="ciSvcSearch" placeholder="Filter services…" aria-label="Filter client services" style="padding:4px 8px;font-size:11px;width:145px">
+              <div class="cat-pills" id="ciSvcCatPills">
+                <button type="button" class="cat-pill on" data-cicat="">All</button>
+                <button type="button" class="cat-pill" data-cicat="Social Media">Social</button>
+                <button type="button" class="cat-pill" data-cicat="Streaming">Streaming</button>
+                <button type="button" class="cat-pill" data-cicat="Gaming">Gaming</button>
+                <button type="button" class="cat-pill" data-cicat="Messaging & AI">Messaging &amp; AI</button>
+              </div>
+            </div>
+          </div>
+          <div class="svc-grid ci-svc-grid" id="ciSvcGrid"></div>
+        </div>
+
+        <div class="sec-title" style="margin-bottom:8px">
+          <span>Client DNS Traffic</span>
+          <span class="mono" id="ciFilteredCount" style="font-weight:normal;color:var(--mut);font-size:11px">0 shown</span>
+        </div>
+        <div class="filter-bar" style="margin-bottom:10px">
+          <select id="ciFilterDomain" aria-label="Filter by client domain" class="mono">
+            <option value="">All Domains</option>
+          </select>
+          <select id="ciFilterAction" aria-label="Filter client actions">
+            <option value="">All Actions</option>
+            <option value="allow">Allow</option>
+            <option value="blocked">Blocked (All)</option>
+            <option value="block_static">Shield Block</option>
+            <option value="block_ai">Block AI</option>
+          </select>
+          <button class="btn sm" id="ciFilterReset" title="Reset client traffic filters">Reset</button>
+        </div>
+      </div>
+
+      <div class="inspector-table-wrap">
+        <table id="tClientTraffic"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="authGateOverlay" class="auth-gate" hidden></div>
+<div id="toast" role="status"></div>
+
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/core.js"></script>
+<script src="/static/js/emergency.js"></script>
+<script src="/static/js/security.js"></script>
+<script src="/static/js/defense.js"></script>
+<script src="/static/js/blocklists.js"></script>
+<script src="/static/js/dashboard.js"></script>
+<script src="/static/js/policies.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "server": {
+    "bind_ip": "0.0.0.0",
+    "port": 53,
+    "upstream_ip": "1.1.1.1"
+  },
+  "engine": {
+    "model": "gemini-3.5-flash-lite",
+    "aggression": 7,
+    "batch_size": 25,
+    "batch_interval_seconds": 5.0
+  },
+  "paths": {
+    "db_path": "data/cache.db",
+    "never_block_path": "data/never_block.txt"
+  }
+}
