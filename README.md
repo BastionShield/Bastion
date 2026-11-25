@@ -62,7 +62,6 @@ User=bastion
 Group=bastion
 WorkingDirectory=/opt/bastion
 Environment=BASTION_DATA_DIR=/var/lib/bastion
-EnvironmentFile=-/etc/bastion/bastion.env
 StateDirectory=bastion
 StateDirectoryMode=0700
 AmbientCapabilities=CAP_NET_BIND_SERVICE
@@ -79,23 +78,6 @@ WantedBy=multi-user.target
 ```
 
 Ensure the service account can read the project files and execute the virtual-environment Python. The unit grants only `CAP_NET_BIND_SERVICE`, which lets Bastion bind DNS port 53 without running the full Python process as root. It stores databases and the session signing key in `/var/lib/bastion`, owned by the service account.
-
-For update checks against a private GitHub repository, create a protected environment file and edit it as root:
-
-```sh
-sudo install -d -m 755 /etc/bastion
-sudo touch /etc/bastion/bastion.env
-sudo chmod 600 /etc/bastion/bastion.env
-sudo nano /etc/bastion/bastion.env
-```
-
-Add a fine-grained token restricted to the Bastion repository with **Contents: Read-only** permission:
-
-```text
-BASTION_UPDATE_TOKEN=your_read_only_token
-```
-
-Keep the file outside the repository. The token is optional and is not needed once the release repository is public.
 
 Load and start the service:
 
@@ -176,4 +158,4 @@ Bastion is licensed under the GNU Affero General Public License version 3 only (
 
 ## Version and update notices
 
-The running version is read from VERSION (BASTION_VERSION can override it for packaged builds). Bastion never installs updates. The optional update notifier checks the latest published GitHub Release for `BastionShield/Bastion` from a background thread and caches the result for 24 hours. For this private repository, configure `BASTION_UPDATE_TOKEN` in the Bastion service environment; use a fine-grained GitHub token restricted to this repository with **Contents: Read-only**. `BASTION_UPDATE_REPOSITORY=OWNER/REPOSITORY` can override the default. Keep the token out of config files served to browsers, source control, and logs. The request sends only release-check metadata and the server-side GitHub credential; no DNS history, client details, or policy data is sent. GitHub receives the appliance's normal request metadata, including its public IP address. Without a valid token or a published Release, the notifier cannot show an update. Demo mode keeps release checks disabled.
+The running version is read from `VERSION` (`BASTION_VERSION` can override it for packaged builds). Bastion never installs updates. The optional notifier checks the latest published GitHub Release for `BastionShield/Bastion` from a background thread and caches the result for 24 hours. Public installations need no GitHub token. A maintainer checking a private repository may set `BASTION_UPDATE_TOKEN` in the server environment using a fine-grained token restricted to that repository with **Contents: Read-only** permission; never publish or distribute that token. `BASTION_UPDATE_REPOSITORY=OWNER/REPOSITORY` can override the default. The request sends release-check metadata and, only when configured, the server-side GitHub credential; no DNS history, client details, or policy data is sent. GitHub receives the appliance's normal request metadata, including its public IP address. A published Release is required for the notifier to report a version.
