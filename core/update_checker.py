@@ -42,7 +42,23 @@ def _version_key(value):
     if not match:
         return None
     major, minor, patch, prerelease = match.groups()
-    return (int(major), int(minor), int(patch), 0 if prerelease else 1)
+    if not prerelease:
+        return (int(major), int(minor), int(patch), 1, ())
+
+    identifiers = prerelease.split(".")
+    if any(not identifier for identifier in identifiers):
+        return None
+    # SemVer numeric prerelease identifiers compare numerically and rank below
+    # non-numeric identifiers. Reject leading zeroes on numeric identifiers.
+    prerelease_key = []
+    for identifier in identifiers:
+        if identifier.isdigit():
+            if len(identifier) > 1 and identifier.startswith("0"):
+                return None
+            prerelease_key.append((0, int(identifier)))
+        else:
+            prerelease_key.append((1, identifier))
+    return (int(major), int(minor), int(patch), 0, tuple(prerelease_key))
 
 
 def _empty_state(status, current):
@@ -97,12 +113,12 @@ class ReleaseUpdateChecker:
             if token:
                 headers["Authorization"] = f"Bearer {token}"
             request = urllib.request.Request(
-                f"https://api.github.com/repos/{repository}/releases/latest",
+                f"https://api.github.com/repos/{repository}/releases?per_page=100",
                 headers=headers,
             )
             try:
                 with safe_urlopen(request, timeout=5, allow_private=False) as response:
-                    payload = json.loads(response.read(128 * 1024).decode("utf-8"))
+                    payload = json.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
             except urllib.error.HTTPError as exc:
                 if exc.code in (401, 403):
                     state["status"] = "auth_error"
@@ -115,14 +131,31 @@ class ReleaseUpdateChecker:
                     self._state = state
                 return
 
-            latest = str(payload.get("tag_name") or "").strip().lstrip("v")
-            latest_key = _version_key(latest)
+            if not isinstance(payload, list):
+                raise ValueError("GitHub releases response must be a list.")
+            releases = []
+            for release in payload:
+                if not isinstance(release, dict) or release.get("draft"):
+                    continue
+                tag = str(release.get("tag_name") or "").strip().lstrip("v")
+                version_key = _version_key(tag)
+                if not version_key:
+                    continue
+                release_url = str(release.get("html_url") or "").strip()
+                if not release_url.startswith(f"https://github.com/{repository}/releases/"):
+                    release_url = ""
+                releases.append((version_key, tag, release_url))
+
+            if not releases:
+                state["status"] = "release_not_found"
+                with self._lock:
+                    self._state = state
+                return
+
+            latest_key, latest, release_url = max(releases, key=lambda item: item[0])
             current_key = _version_key(current)
-            release_url = str(payload.get("html_url") or "").strip()
             if not latest_key or not current_key:
-                raise ValueError("Release tag must use semantic versioning.")
-            if not release_url.startswith(f"https://github.com/{repository}/releases/"):
-                release_url = ""
+                raise ValueError("Release tags and installed version must use semantic versioning.")
             state.update({
                 "status": "update_available" if latest_key > current_key else "up_to_date",
                 "latest_version": latest,
