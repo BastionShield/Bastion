@@ -43,9 +43,15 @@ This dashboard capture is from Bastion's simulated demo site; the demo banner is
 
 </details>
 
+## Development note
+
+AI tools have assisted with Bastion's development, including implementation, documentation, and debugging. They are not required to install or run Bastion. The project maintainer remains responsible for reviewing changes, validating behavior, and release decisions.
+
 ## Status
 
-Bastion is under active development. The project is preparing for a public release; installation and upgrade instructions should be validated against the exact release and platform before deployment. Do not expose the DNS listener or HTTP dashboard directly to the public internet.
+Bastion is a pre-release project (`0.0.0-dev`); a stable public release has not been tagged. The documented appliance deployment targets Linux with CPython 3.11–3.13 and systemd. Network interface and firewall configuration still depend on the host and network where Bastion is installed.
+
+The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 
 ## Supported runtime
 
@@ -188,6 +194,8 @@ For restore, stop Bastion first and restore the whole data directory with its ow
 ## Security, privacy, and reporting
 
 Bastion stores DNS history and policy data locally, but it is not accurate to say that no information ever leaves the appliance. Upstream resolvers receive queries Bastion forwards; optional integrations and configured feeds/webhooks make additional outbound requests. The dashboard also requests Google-hosted favicons using displayed domain names. See the data-flow details in [DNS_SECURITY.md](DNS_SECURITY.md).
+
+Experimental AI is a separate, optional runtime feature and is off unless an administrator saves a Gemini API key and enables it. When enabled, Bastion sends batches of eligible domain names and the configured sensitivity value to Google Gemini for background classification; DNS replies do not wait for this work. Elevated-risk reviews may also look up the domain through RDAP and certificate-transparency services, then send registration and certificate evidence to Gemini for a second advisory review. These requests do not include client IPs, device names, local query counts, or DNS query timestamps. AI results are advisory and do not automatically change DNS policy. Google receives normal API connection and account metadata, and API charges may apply. See the Experimental AI help in Bastion for details.
 
 Read [THREAT_MODEL.md](THREAT_MODEL.md) for the trust boundaries and remaining risks. Report vulnerabilities privately using the process in [SECURITY.md](SECURITY.md). See [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes.
 
