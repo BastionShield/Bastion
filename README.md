@@ -4,6 +4,10 @@ Bastion is a self-hosted DNS filtering and network policy appliance. It provides
 
 Bastion applies policy only to DNS requests that reach its listener. It is not a general-purpose firewall and cannot force devices to use it. Read [DNS_SECURITY.md](DNS_SECURITY.md) before relying on it for network enforcement.
 
+## Try the demo
+
+[Open the interactive Bastion demo](https://bastion.projectplayground.dev). It runs in an isolated temporary session with simulated activity; it does not forward your DNS queries or filter DNS for your devices.
+
 ## Screenshots
 
 This dashboard capture is from Bastion's simulated demo site; the demo banner is part of the image.
