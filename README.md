@@ -4,6 +4,45 @@ Bastion is a self-hosted DNS filtering and network policy appliance. It provides
 
 Bastion applies policy only to DNS requests that reach its listener. It is not a general-purpose firewall and cannot force devices to use it. Read [DNS_SECURITY.md](DNS_SECURITY.md) before relying on it for network enforcement.
 
+## Screenshots
+
+This dashboard capture is from Bastion's simulated demo site; the demo banner is part of the image.
+
+![Bastion dashboard](screenshots/main_dashboard.png)
+
+<details>
+<summary>View more screenshots</summary>
+
+### Clients & Groups
+
+![Clients and groups](screenshots/clients_groups.png)
+
+### Client Inspector
+
+![Client inspector](screenshots/client_inspector.png)
+
+### Blocklists
+
+![Blocklists](screenshots/blocklist.png)
+
+### Allow and Deny Rules
+
+![Allow and deny rules](screenshots/allow_deny.png)
+
+### Threat Detection
+
+![Threat detection](screenshots/threat_detection.png)
+
+### Event Forwarding
+
+![Event forwarding](screenshots/event_forwarding.png)
+
+### Experimental Features
+
+![Experimental features](screenshots/experimental.png)
+
+</details>
+
 ## Status
 
 Bastion is under active development. The project is preparing for a public release; installation and upgrade instructions should be validated against the exact release and platform before deployment. Do not expose the DNS listener or HTTP dashboard directly to the public internet.
