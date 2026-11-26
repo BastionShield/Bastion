@@ -1245,6 +1245,7 @@ body.rbac-readonly main .view:not(#v-overview):not(#v-settings){display:none!imp
 @media(max-width:900px){
   .dashboard-kpi-workspace.dashboard-kpi-top .dashboard-kpi-rail .query-action-stats,.dashboard-kpi-workspace.dashboard-kpi-bottom .dashboard-kpi-rail .query-action-stats{margin:0;padding:0;overflow:visible}
   .dashboard-kpi-workspace{grid-template-columns:minmax(0,1fr);gap:10px}
+  .dashboard-kpi-workspace.dashboard-kpi-left{grid-template-columns:minmax(0,1fr)}
   .dashboard-kpi-position-actions,.dashboard-kpi-placement-btn{display:inline-flex;visibility:visible;pointer-events:auto}
   .dashboard-chart-content{grid-column:1;grid-row:2}
   .dashboard-kpi-rail{grid-column:1;grid-row:1;min-height:0;align-self:start}
