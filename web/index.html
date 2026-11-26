@@ -83,6 +83,7 @@
     </div>
   </div>
   <div class="sp"></div>
+  <button type="button" id="supportBastionBtn" aria-haspopup="dialog" aria-controls="supportBastionModal"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg><span>Support Bastion</span></button>
   <button id="collapse"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>Collapse</span></button>
 </nav>
 
@@ -1000,6 +1001,34 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="modal-backdrop support-bastion-modal" id="supportBastionModal" role="dialog" aria-modal="true" aria-labelledby="supportBastionTitle" hidden>
+  <section class="modal-card med support-bastion-card">
+    <header class="modal-header">
+      <h3 id="supportBastionTitle">Ways to support Bastion</h3>
+      <button type="button" class="btn sm modal-close-btn" id="supportBastionClose" aria-label="Close support dialog">×</button>
+    </header>
+    <div class="modal-body support-bastion-body">
+      <p class="support-bastion-message">Bastion is free and open source. The best way to help is to spread the word. If you choose to contribute financially, it goes directly to me, the maintainer, to support Bastion’s development. Every form of support is optional; there are no paid features.</p>
+      <section class="support-bastion-section" aria-labelledby="supportShareHeading">
+        <h4 id="supportShareHeading">Spread the word</h4>
+        <p>If Bastion is useful to you, tell a friend, share the demo, or point someone to the project.</p>
+        <div class="support-bastion-actions">
+          <button type="button" class="btn pri" id="supportShareBtn">Share Bastion</button>
+          <button type="button" class="btn" id="supportCopyDemoBtn">Copy demo link</button>
+        </div>
+      </section>
+      <section class="support-bastion-section" aria-labelledby="supportFinancialHeading">
+        <h4 id="supportFinancialHeading">Financial support</h4>
+        <p>Choose a way to support Bastion’s ongoing development.</p>
+        <div class="support-platform-list" id="supportPlatformList">
+          <span class="support-platform-pending" data-support-platform="github">GitHub Sponsors <small>Pending profile approval</small></span>
+          <span class="support-platform-pending" data-support-platform="other">Other tip options <small>Links to be added</small></span>
+        </div>
+      </section>
+    </div>
+  </section>
 </div>
 
 <div id="authGateOverlay" class="auth-gate" hidden></div>

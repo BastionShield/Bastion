@@ -200,6 +200,121 @@ let protectionRestoreInFlight = false;
 const SETTINGS_SUBVIEWS = new Set(["settings"]);
 let settingsPanelDataLoaded = false;
 
+const BASTION_SUPPORT_LINKS = {
+  githubSponsors: "",
+  stripe: "https://buy.stripe.com/eVq28s8GL26H2hL2zx8ww00",
+  paypal: "https://paypal.me/SupportBastion",
+  koFi: "",
+  buyMeACoffee: "https://www.buymeacoffee.com/rivenbulkyT"
+};
+
+function bindBastionSupportModal() {
+  const modal = byId("supportBastionModal");
+  const openButton = byId("supportBastionBtn");
+  const closeButton = byId("supportBastionClose");
+  if (!modal || !openButton || modal.dataset.bound === "true") return;
+  modal.dataset.bound = "true";
+
+  const platforms = [
+    ["Stripe", "stripe"],
+    ["PayPal", "paypal"],
+    ["Buy Me a Coffee", "buyMeACoffee"],
+    ["GitHub Sponsors", "githubSponsors"],
+    ["Ko-fi", "koFi"]
+  ];
+  const platformList = byId("supportPlatformList");
+  if (platformList) {
+    platformList.replaceChildren();
+    for (const [label, key] of platforms) {
+      const url = String(BASTION_SUPPORT_LINKS[key] || "").trim();
+      const safeUrl = /^https:\/\//i.test(url) ? url : "";
+      if (!safeUrl) continue;
+      const link = document.createElement("a");
+      link.className = "btn support-platform-link";
+      link.href = safeUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.dataset.supportPlatform = key;
+      if (key === "stripe") {
+        link.setAttribute("aria-label", "Stripe payment link");
+        const wordmark = document.createElement("span");
+        wordmark.className = "support-stripe-wordmark";
+        wordmark.setAttribute("aria-hidden", "true");
+        wordmark.textContent = "stripe";
+        link.appendChild(wordmark);
+      } else if (key === "paypal") {
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("viewBox", "0 0 28 24");
+        icon.setAttribute("class", "support-paypal-icon");
+        icon.setAttribute("aria-hidden", "true");
+        icon.innerHTML = '<text x="1" y="19" fill="#009cde" font-family="Arial,sans-serif" font-size="19" font-style="italic" font-weight="700">P</text><text x="9" y="16" fill="#003087" font-family="Arial,sans-serif" font-size="19" font-style="italic" font-weight="700">P</text>';
+        link.append(icon, document.createTextNode(label));
+      } else if (key === "buyMeACoffee") {
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("class", "support-coffee-icon");
+        icon.setAttribute("aria-hidden", "true");
+        icon.innerHTML = '<path d="M4 7h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V7Z" fill="#fff" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M3 21h16M8 4c0-1 1-1.2 1-2M13 4c0-1 1-1.2 1-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+        link.append(icon, document.createTextNode(label));
+      } else {
+        link.textContent = label;
+      }
+      platformList.appendChild(link);
+    }
+  }
+
+  const open = () => {
+    modal.hidden = false;
+    closeButton?.focus();
+    document.body.classList.add("support-modal-open");
+  };
+  const close = () => {
+    modal.hidden = true;
+    document.body.classList.remove("support-modal-open");
+    openButton.focus();
+  };
+  const demoUrl = "https://bastion.projectplayground.dev";
+  const shareText = "Try Bastion, a free open-source DNS security appliance: " + demoUrl;
+  const copyText = async text => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copied to clipboard");
+    } catch (_) {
+      const input = document.createElement("textarea");
+      input.value = text;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      toast(copied ? "Copied to clipboard" : "Copy failed; please copy the link manually");
+    }
+  };
+
+  openButton.addEventListener("click", open);
+  closeButton?.addEventListener("click", close);
+  modal.addEventListener("click", event => {
+    if (event.target === modal) close();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !modal.hidden) close();
+  });
+  byId("supportCopyDemoBtn")?.addEventListener("click", () => copyText(demoUrl));
+  byId("supportShareBtn")?.addEventListener("click", async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Bastion", text: shareText, url: demoUrl });
+        return;
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+      }
+    }
+    await copyText(shareText);
+  });
+}
+
 const toast = m => {
   const t = byId("toast");
   if (!t) return;
@@ -1037,6 +1152,7 @@ async function initBastionDashboard() {
   initOptional("Settings view", typeof setupUnifiedSettingsView === "function" ? setupUnifiedSettingsView : null);
   initOptional("navigation", bindNavigationShell);
   initOptional("protection controls", bindProtectionControls);
+  initOptional("support modal", bindBastionSupportModal);
 
   if (typeof checkAuthSession === "function") {
     try {

@@ -240,6 +240,26 @@ nav svg{flex:none}
 body.collapsed nav span,body.collapsed .nav-chev,body.collapsed .nav-submenu{display:none!important}
 .sp{flex:1}
 
+.support-bastion-modal{z-index:90}
+.support-bastion-card{max-width:620px;max-height:min(88vh,760px);max-height:min(88dvh,760px)}
+.support-bastion-card .modal-header h3{margin:0;font-size:18px}
+.support-bastion-body{gap:0}
+.support-bastion-body .support-bastion-message{margin:0 0 18px;color:var(--tx);font-size:14px;line-height:1.6}
+.support-bastion-section{padding:15px 0;border-top:1px solid var(--line)}
+.support-bastion-section h4{margin:0 0 6px;color:var(--tx);font-size:14px}
+.support-bastion-section p{margin:0 0 12px;color:var(--mut);font-size:13px;line-height:1.5}
+.support-bastion-actions,.support-platform-list{display:flex;flex-wrap:wrap;gap:8px}
+.support-bastion-actions .btn,.support-platform-link{min-height:38px}
+.support-paypal-icon{display:block;width:22px;height:20px;flex:none}
+.support-platform-pending{box-sizing:border-box;display:flex;flex-direction:column;gap:3px;min-width:155px;padding:9px 12px;border:1px dashed var(--line);border-radius:9px;color:var(--tx);font-size:13px}
+.support-platform-pending small{color:var(--mut);font-size:11px}
+@media(max-width:560px){
+  .support-bastion-card{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}
+  .support-bastion-body .support-bastion-message{font-size:13px}
+  .support-bastion-actions .btn,.support-platform-link{flex:1 1 100%;justify-content:center}
+  .support-platform-pending{flex:1 1 100%}
+}
+
 /* Top-Right Header Controls */
 .dashboard-top-controls{display:flex;align-items:center;justify-content:flex-end;min-height:0;margin:0 2px 8px}
 .hdr-controls{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1433,3 +1453,7 @@ body.rbac-readonly .unified-settings-update-check{display:none!important}
 .admin-password-reset-error{min-height:18px;color:var(--danger-red,#dc3545)!important;font-size:12px!important}
 .admin-password-reset-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px}
 .admin-user-actions{flex-wrap:wrap!important}
+.support-platform-link[data-support-platform="buyMeACoffee"]{color:#111!important;background:#ffdd00!important;border:1px solid #111!important;text-decoration:none}
+.support-platform-link[data-support-platform="buyMeACoffee"]:hover{background:#f4cf00!important;border-color:#111!important;filter:brightness(1.02)}
+.support-coffee-icon{display:block;width:21px;height:21px;flex:none}
+.support-stripe-wordmark{display:block;color:#533afd;font-family:Arial,sans-serif;font-size:18px;font-weight:800;letter-spacing:-1.2px;line-height:1}
