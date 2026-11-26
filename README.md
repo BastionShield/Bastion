@@ -49,7 +49,7 @@ AI tools have assisted with Bastion's development, including implementation, doc
 
 ## Status
 
-Bastion is a pre-release project (`0.0.0-dev`); a stable public release has not been tagged. The documented appliance deployment targets Linux with CPython 3.11–3.13 and systemd. Network interface and firewall configuration still depend on the host and network where Bastion is installed.
+Bastion is a pre-release project (`0.1.0-alpha.1`); a stable public release has not been tagged. The documented appliance deployment targets Linux with CPython 3.11–3.13 and systemd. Network interface and firewall configuration still depend on the host and network where Bastion is installed.
 
 The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 
