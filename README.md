@@ -53,12 +53,14 @@ Bastion is a pre-release project (`0.0.0-dev`); a stable public release has not 
 
 The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 
-## Supported runtime
+## Runtime and platform notes
 
-- CPython 3.11, 3.12, or 3.13.
-- Linux is the appliance target, including Raspberry Pi OS. macOS is used for development. Windows is not currently supported as a deployment platform.
-- Bastion needs permission to bind DNS port 53 and access to the network interfaces and routes used for client discovery and upstream resolution.
-- Runtime state is stored in `data/` by default. Set `BASTION_DATA_DIR` before startup to use a different writable data directory.
+- The documented Python range is CPython 3.11–3.13, with dependencies listed in `requirements.lock`.
+- Bastion is Python software, but Python availability alone does not guarantee that every feature works on every operating system. The resolver uses standard sockets; client and gateway discovery use OS-specific facilities.
+- Linux, including Debian and Raspberry Pi OS, is the tested appliance target. The installation guide describes a Linux `systemd` service.
+- macOS-specific gateway and neighbor-discovery paths exist, and macOS is used for development, but it is not the documented appliance deployment.
+- Windows and other operating systems have not been validated as complete deployment targets. The core may run where dependencies install, but network discovery, DNS socket behavior, service setup, and hardware telemetry can differ.
+- DNS port 53 may require elevated bind capability or privileges. Runtime state is stored in `data/` by default; set `BASTION_DATA_DIR` before startup to use a different writable data directory.
 
 See [PACKAGING.md](PACKAGING.md) for dependency, SBOM, and vulnerability-audit details.
 
