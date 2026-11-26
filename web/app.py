@@ -2777,14 +2777,21 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             "total_rules": bm.get_total_rules(),
             "pending_changes": shield_status.get("pending_changes", 0),
             "shield": shield_status,
-            "gravity": shield_status
+            "gravity": shield_status,
+            "auto_update": bm.get_auto_update_config(),
         })
 
     def handle_blocklist_action(self, d):
         a = (d.get("action") or "").strip().lower()
         bm = self._get_blocklist_manager()
 
-        if a in ("sync", "update", "force_refresh"):
+        if a == "auto_update":
+            try:
+                config = bm.configure_auto_update(d.get("enabled"), d.get("interval_hours", 24))
+            except ValueError as exc:
+                return self._send_json({"status": "error", "message": str(exc)}, 400)
+            return self._send_json({"status": "success", "auto_update": config})
+        elif a in ("sync", "update", "force_refresh"):
             force_flag = bool(d.get("force_refresh")) or (a == "force_refresh")
             started, status = bm.start_background_update(force_refresh=force_flag)
             all_sources = bm.get_sources()

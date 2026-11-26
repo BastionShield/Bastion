@@ -225,6 +225,9 @@ _INITIALIZED_DB_PATHS = set()
 
 _ASYNC_SYNC_LOCK = None
 _SYNC_WORKER_MUTEX = threading.Lock()
+_AUTO_UPDATE_SCHEDULER_LOCK = threading.Lock()
+_AUTO_UPDATE_SCHEDULERS = set()
+AUTO_UPDATE_INTERVAL_HOURS = (6, 12, 24, 48, 168)
 
 _SHIELD_LOCK = threading.Lock()
 _SHIELD_STATE = {
@@ -667,6 +670,104 @@ class BlocklistManager:
                 _INITIALIZED_DB_PATHS.add(init_key)
 
         self._ensure_mem_cache()
+        self._start_auto_update_scheduler()
+
+    def _set_dns_settings(self, values):
+        with closing(self._get_shield_conn()) as conn:
+            with conn:
+                conn.executemany(
+                    "INSERT INTO dns_settings(key,value) VALUES(?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    [(str(key), str(value)) for key, value in values.items()],
+                )
+
+    def get_auto_update_config(self):
+        keys = (
+            "blocklist_auto_update_enabled",
+            "blocklist_auto_update_interval_hours",
+            "blocklist_last_update_at",
+            "blocklist_auto_update_next_at",
+        )
+        try:
+            with closing(self._get_shield_conn()) as conn:
+                rows = conn.execute(
+                    "SELECT key,value FROM dns_settings WHERE key IN (?,?,?,?)", keys
+                ).fetchall()
+            settings = {str(row[0]): row[1] for row in rows}
+        except Exception as exc:
+            logger.warning("Could not read blocklist auto-update settings: %s", exc)
+            settings = {}
+        enabled = str(settings.get(keys[0], "0")).lower() in ("1", "true", "yes", "on")
+        try:
+            interval = int(settings.get(keys[1], "24"))
+        except (TypeError, ValueError):
+            interval = 24
+        if interval not in AUTO_UPDATE_INTERVAL_HOURS:
+            interval = 24
+        try:
+            last_update = float(settings.get(keys[2], "0") or 0) or None
+        except (TypeError, ValueError):
+            last_update = None
+        try:
+            next_check = float(settings.get(keys[3], "0") or 0) or None
+        except (TypeError, ValueError):
+            next_check = None
+        if last_update is None:
+            with _SHIELD_LOCK:
+                last_update = _SHIELD_STATE.get("last_completed")
+        return {
+            "enabled": enabled,
+            "interval_hours": interval,
+            "interval_options": list(AUTO_UPDATE_INTERVAL_HOURS),
+            "last_update_at": last_update,
+            "next_check_at": next_check if enabled else None,
+        }
+
+    def configure_auto_update(self, enabled, interval_hours):
+        try:
+            interval = int(interval_hours)
+        except (TypeError, ValueError):
+            raise ValueError("Choose a valid update interval")
+        if interval not in AUTO_UPDATE_INTERVAL_HOURS:
+            raise ValueError("Choose a valid update interval")
+        is_enabled = enabled if isinstance(enabled, bool) else str(enabled).lower() in ("1", "true", "yes", "on")
+        now = time.time()
+        self._set_dns_settings({
+            "blocklist_auto_update_enabled": "1" if is_enabled else "0",
+            "blocklist_auto_update_interval_hours": str(interval),
+            "blocklist_auto_update_next_at": str(now + interval * 3600 if is_enabled else 0),
+        })
+        return self.get_auto_update_config()
+
+    def _start_auto_update_scheduler(self):
+        scheduler_key = self.shield_db_path
+        with _AUTO_UPDATE_SCHEDULER_LOCK:
+            if scheduler_key in _AUTO_UPDATE_SCHEDULERS:
+                return
+            _AUTO_UPDATE_SCHEDULERS.add(scheduler_key)
+        threading.Thread(target=self._auto_update_scheduler_loop, name="BastionBlocklistAutoUpdate", daemon=True).start()
+
+    def _auto_update_scheduler_loop(self):
+        while True:
+            try:
+                config = self.get_auto_update_config()
+                if config["enabled"] and config["next_check_at"] and time.time() >= config["next_check_at"]:
+                    # Re-read immediately before starting so a just-disabled schedule is respected.
+                    config = self.get_auto_update_config()
+                    if config["enabled"] and config["next_check_at"] and time.time() >= config["next_check_at"]:
+                        status = self.get_update_status()
+                        if status.get("pending_changes", 0):
+                            # Keep staged edits/deletions behind the user's explicit Sync Shield action.
+                            started = False
+                            delay_hours = config["interval_hours"]
+                            _append_log("Automatic blocklist check deferred: staged changes are waiting for manual Sync Shield.")
+                        else:
+                            started, _status = self.start_background_update(force_refresh=True, queue_if_running=False)
+                            delay_hours = config["interval_hours"] if started else min(config["interval_hours"], 1 / 12)
+                        self._set_dns_settings({"blocklist_auto_update_next_at": str(time.time() + delay_hours * 3600)})
+            except Exception as exc:
+                logger.error("Blocklist auto-update scheduler error: %s", exc)
+            time.sleep(30)
 
     def _migrate_legacy_gravity_db(self):
         if not os.path.exists(self.legacy_gravity_db_path):
@@ -1338,10 +1439,11 @@ class BlocklistManager:
                 "pending_feed_ids": sorted(list(_SHIELD_STATE.get("pending_feed_ids") or set())),
             }
 
-    def start_background_update(self, force_refresh=False):
+    def start_background_update(self, force_refresh=False, queue_if_running=True):
         with _SHIELD_LOCK:
             if _SHIELD_STATE["updating"]:
-                _SHIELD_STATE["rerun_requested"] = True
+                if queue_if_running:
+                    _SHIELD_STATE["rerun_requested"] = True
                 return False, self.get_update_status()
 
             _SHIELD_STATE.update({
@@ -1408,7 +1510,12 @@ class BlocklistManager:
                     _SHIELD_STATE["updating"] = False
                     _SHIELD_STATE["current_source"] = ""
                     _SHIELD_STATE["last_completed"] = time.time()
-                    break
+                    completed_at = _SHIELD_STATE["last_completed"]
+                try:
+                    self._set_dns_settings({"blocklist_last_update_at": str(completed_at)})
+                except Exception as exc:
+                    logger.warning("Could not persist blocklist last-update time: %s", exc)
+                break
 
     def _load_or_fetch_single_feed(self, src, force_refresh=False):
         """

@@ -6,6 +6,8 @@ let blPendingCount = 0;
 let blPendingFeedIds = new Set();
 let blEditingId = null;
 let blPollTimer = null;
+let blAutoUpdatePollTimer = null;
+let blAutoUpdateAvailable = false;
 
 function getListsRootEl() {
   return byId("v-lists") || byId("view-lists") || document.querySelector('#v-rules [data-view-subpanel="blocklists"]');
@@ -82,6 +84,27 @@ function mountBlocklistsDom() {
         <small id="blEngineDetail" hidden></small>
       </div>
     </div>
+
+    <section class="bl-auto-update card" aria-labelledby="blAutoUpdateTitle">
+      <div class="bl-auto-update-copy">
+        <h2 id="blAutoUpdateTitle">Automatic blocklist updates</h2>
+        <p>Check enabled feeds on a schedule in the background; the active Shield set stays in use until the update is ready. Staged feed changes still wait for manual Sync Shield.</p>
+        <small id="blAutoLastUpdate" class="mono">Last update: Never</small>
+        <small id="blAutoUpdateHelp" class="bl-auto-update-help" hidden></small>
+      </div>
+      <div class="bl-auto-update-controls">
+        <label class="bl-auto-update-toggle-label" for="blAutoUpdateToggle">Auto update</label>
+        <button type="button" class="tg bl-auto-update-toggle" id="blAutoUpdateToggle" role="switch" aria-checked="false" aria-label="Automatic blocklist updates" title="Automatic blocklist updates are off" disabled></button>
+        <label for="blAutoUpdateInterval">Check every</label>
+        <select id="blAutoUpdateInterval" aria-label="Automatic blocklist update interval">
+          <option value="6">6 hours</option>
+          <option value="12">12 hours</option>
+          <option value="24" selected>24 hours</option>
+          <option value="48">48 hours</option>
+          <option value="168">7 days</option>
+        </select>
+      </div>
+    </section>
 
     <div class="sec-title">
       <span>Blocklist Feeds (Adblock \`||domain^\`, Hosts \`0.0.0.0\`, or Plain Domains)</span>
@@ -343,6 +366,82 @@ function renderBlocklistsOverview(data = {}) {
 
   renderUnifiedFeedsTable();
   renderSyncButtonAndBanner(sh);
+  if (data.auto_update) renderAutoUpdateControls(data.auto_update);
+  else renderAutoUpdateUnavailable();
+}
+
+function renderAutoUpdateControls(config = {}) {
+  const toggle = byId("blAutoUpdateToggle");
+  const interval = byId("blAutoUpdateInterval");
+  const last = byId("blAutoLastUpdate");
+  if (!toggle || !interval || !last) return;
+  blAutoUpdateAvailable = true;
+  toggle.disabled = false;
+  const help = byId("blAutoUpdateHelp");
+  if (help) help.hidden = true;
+  const enabled = Boolean(config.enabled);
+  toggle.setAttribute("aria-checked", String(enabled));
+  toggle.title = `Automatic blocklist updates are ${enabled ? "on" : "off"}`;
+  interval.disabled = !enabled;
+  if (document.activeElement !== interval && config.interval_hours) {
+    interval.value = String(config.interval_hours);
+  }
+  const stamp = Number(config.last_update_at || 0);
+  last.textContent = stamp > 0 ? `Last update: ${new Date(stamp * 1000).toLocaleString()}` : "Last update: Never";
+}
+
+function renderAutoUpdateUnavailable() {
+  blAutoUpdateAvailable = false;
+  const toggle = byId("blAutoUpdateToggle");
+  const interval = byId("blAutoUpdateInterval");
+  const help = byId("blAutoUpdateHelp");
+  if (toggle) toggle.disabled = true;
+  if (interval) interval.disabled = true;
+  if (help) {
+    help.textContent = "This Bastion server is missing the auto-update API. Copy the updated web/app.py and core/blocklists.py files to it, then restart Bastion.";
+    help.hidden = false;
+  }
+}
+
+async function saveAutoUpdateSettings() {
+  const toggle = byId("blAutoUpdateToggle");
+  const interval = byId("blAutoUpdateInterval");
+  if (!toggle || !interval) return;
+  toggle.disabled = true;
+  interval.disabled = true;
+  try {
+    const res = await api("/api/blocklists", {
+      action: "auto_update",
+      enabled: toggle.getAttribute("aria-checked") === "true",
+      interval_hours: Number(interval.value)
+    });
+    renderAutoUpdateControls(res.auto_update || {});
+    toast(res.auto_update?.enabled ? "Automatic blocklist updates enabled" : "Automatic blocklist updates disabled");
+  } catch (err) {
+    if (String(err.message).toLowerCase().includes("unknown action")) {
+      renderAutoUpdateUnavailable();
+      toast("The running Bastion server needs the updated auto-update files and a restart");
+    } else {
+      toast(err.message || "Could not save automatic update settings");
+      loadLists();
+    }
+  } finally {
+    if (toggle) toggle.disabled = !blAutoUpdateAvailable;
+  }
+}
+
+function startAutoUpdateStatusPolling() {
+  if (blAutoUpdatePollTimer) return;
+  blAutoUpdatePollTimer = setInterval(async () => {
+    const root = getListsRootEl();
+    if (document.hidden || !root || root.getClientRects().length === 0) return;
+    try {
+      const data = await api("/api/blocklists");
+      if (data.auto_update) renderAutoUpdateControls(data.auto_update);
+      else renderAutoUpdateUnavailable();
+      renderSyncButtonAndBanner(data.shield || data.gravity || {});
+    } catch (_) {}
+  }, 30000);
 }
 
 async function handleStagedToggle(feedId, nextEnabled) {
@@ -410,6 +509,13 @@ function bindBlocklistsEvents() {
   on(byId("syncShieldBtn"), "click", () => triggerShieldSyncRun(false));
   on(byId("blPendingSyncNowBtn"), "click", () => triggerShieldSyncRun(false));
   on(byId("forceRefreshShieldBtn"), "click", () => triggerShieldSyncRun(true));
+  on(byId("blAutoUpdateToggle"), "click", async () => {
+    const toggle = byId("blAutoUpdateToggle");
+    if (!toggle || toggle.disabled) return;
+    toggle.setAttribute("aria-checked", String(toggle.getAttribute("aria-checked") !== "true"));
+    await saveAutoUpdateSettings();
+  });
+  on(byId("blAutoUpdateInterval"), "change", saveAutoUpdateSettings);
 
   on(byId("badd"), "click", async () => {
     const nameIn = byId("bn");
@@ -564,6 +670,7 @@ function bindBlocklistsEvents() {
 
 async function loadLists() {
   mountBlocklistsDom();
+  startAutoUpdateStatusPolling();
   try {
     const d = await api("/api/blocklists");
     renderBlocklistsOverview(d);
