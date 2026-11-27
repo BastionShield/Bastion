@@ -1,0 +1,28 @@
+# Schedules, Overrides, and Kill-Switch
+
+## Schedule a service rule
+
+1. Open **Allow / Deny** and select the target group, or open **Clients & Groups → Client Inspector** for one device.
+2. Select a service in the service catalog and choose its block state.
+3. Open the timing control and choose **Permanent**, **Timer**, or **Schedule**.
+4. For **Timer**, use a preset/custom duration. For **Schedule**, choose start/end times and active days. Save the policy.
+
+The default recurring schedule editor values are 15:00–18:00, Monday through Friday; change them before saving if those hours are not intended. Recurring schedules use the appliance's local timezone; the UI does not expose a separate timezone selector. Active service rules are compiled in the background.
+
+## Temporary client/group override
+
+The override controls are in **Allow / Deny → Client & Group Policy Overrides**. Choose **Temp Bypass** or **Block All Access**, select a client or group, choose 15m, 30m, 60m, Indefinite, or Custom, optionally add a note, and click **Activate Temp Bypass** / the corresponding block action. Active overrides are listed on the page and can be revoked early.
+
+Timers expire automatically and normal Shield/service policy resumes. Indefinite overrides have no timer and remain until revoked. Scheduled policy timers and service schedules are evaluated by a background policy worker. Duration parsing clamps finite overrides to a maximum of 30 days; a zero/indefinite value has no expiry.
+
+A client/group temporary bypass is evaluated before domain filtering and forwards DNS for that target. A Block All Access override sinkholes the selected client/group, subject to the earlier custom allow rule ordering shown in [Policy Evaluation Precedence](Policies-Clients-Groups-and-Subnets.md). Read that table before using exceptions with broad scope.
+
+## Per-group kill switch
+
+A group can have **Block All Access** enabled from group management. This is persistent until disabled, unlike a timed override. Check the selected group and its membership before saving; the built-in **All** group affects every client.
+
+## Emergency global Kill-Switch
+
+The **Kill-Switch** control in the dashboard sidebar opens a confirmation dialog. Activating it enables an emergency DNS lock for 15 minutes. The interface displays the remaining time and refreshes the status. It can be disabled early from the same control. This emergency lock is persisted by Bastion and expires automatically.
+
+The emergency lock has local-management exemptions in the resolver: loopback DNS, private reverse lookups, and conditional local-domain queries remain available. It blocks other DNS forwarded through the listener. It does not change firewall rules, stop non-DNS traffic, or prevent clients from bypassing Bastion with another resolver.

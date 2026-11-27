@@ -1,0 +1,60 @@
+# Policies, Clients, Groups, and Subnets
+
+## Clients and groups
+
+Open **Clients & Groups**. Client discovery is based on DNS activity and local network information; names, MAC addresses, PTR records, and device-type suggestions may be unavailable or stale. Use **Scan ARP / PTR** for an immediate scan. Rename a client, assign it to groups, or open its Client Inspector to review traffic and device details.
+
+The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against its client-level rules and applicable group rules.
+
+## Service policies
+
+Open **Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.
+
+Service rules can be permanent, one-shot timers, or recurring schedules. See [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md). A client-level service exception can suppress an inherited group service restriction for the matching service/domain; changing inherited group policy may affect every member of that group.
+
+## CIDR subnet policies
+
+Administrators open **Defense Center → Multi-VLAN / Subnet Aware Policy Mapping**. Add an IPv4 or IPv6 CIDR, a label, and a policy mode. Tunneling detection controls are under **Settings → Threat Detection**. The implementation supports `standard`, `bypass`, `strict_block`, and `audit_only`, plus the `Block telemetry` option. Bastion matches the source client IP against CIDR ranges; it does not read VLAN tags. Use separate IP subnets for VLANs if you want different postures.
+
+Examples:
+
+| Example CIDR | Label | Example posture |
+|---|---|---|
+| `192.168.30.0/24` | `IoT` | `strict_block` for newly observed names and selected telemetry controls |
+| `192.168.40.0/24` | `Guest` | `standard` |
+| `fd00:30::/64` | `IoT IPv6` | A separate IPv6 policy for clients using this prefix |
+
+These are examples only. Choose CIDRs that match your own router's address plan. The most-specific matching IPv4 or IPv6 CIDR wins; for example, `/28` takes precedence over an overlapping `/24`.
+
+Modes, as implemented:
+
+- **Standard**: no subnet-specific posture; the normal policy chain applies.
+- **Bypass**: matching clients' queries are forwarded after higher-priority emergency quarantine, client/group bypass/block-all, explicit custom allow, and tunneling detection checks.
+- **Strict Block**: known domains are allowed through the normal checks; unknown domains are sinkholed after custom blocks, service rules, and Shield checks. IoT/device telemetry domains may be blocked earlier unless protected.
+- **Audit Only**: relevant later block decisions are recorded as audit outcomes and forwarded instead of sinkholed. Higher-priority emergency quarantine, active overrides, custom allow, and tunneling guard still take precedence.
+- **Block telemetry**: blocks domains recognized by the built-in IoT/device telemetry classifier unless a protected domain rule matches. It does not block every unknown domain by itself.
+
+## Policy Evaluation Precedence
+
+This is the order in the current request path. The emergency global lock and source perimeter gate run before the numbered domain policy chain.
+
+| Order | Rule / gate | Result or note |
+|---:|---|---|
+| 0 | Inbound perimeter source check | A source outside the configured source networks is dropped before domain policy. |
+| 1 | Emergency global Kill-Switch | Sinkholes DNS except local-management exemptions such as loopback, private reverse lookups, and configured conditional local-domain queries. |
+| 2 | Protection paused | Forwards upstream; bypasses ordinary filtering. The emergency global lock still applies. |
+| 3 | Per-client QPS limit | Returns DNS `REFUSED` if the configured nonzero per-client limit is exceeded. |
+| 4 | Emergency auto-quarantine | Sinkholes the client. |
+| 5 | Active temporary client/group bypass | Forwards the query. |
+| 6 | Explicit custom Allow rule | Forwards; code comment states it overrides later kill-switch, tunneling guard, and subnet policy checks. Emergency global lock, protection state, rate limit, and auto-quarantine already ran. |
+| 7 | DNS tunneling heuristic | A match is sinkholed; with auto-isolation enabled it also creates a 60-minute client block-all override. |
+| 8 | Active block-all override / group Kill-Switch | Sinkholes the client. |
+| 9 | Most-specific subnet posture | Bypass forwards; telemetry controls may block; audit-only changes later block results to forward/audit. |
+| 10 | Custom Block rules | Sinkhole unless the subnet is audit-only. |
+| 11 | Per-client blocked service, then group blocked service | Client rule is checked first; group rule is checked if no client match/exemption applies. |
+| 12 | Static Shield blocklist | Sinkhole a matched domain unless subnet is audit-only. |
+| 13 | Strict Block unknown-domain gate | Sinkholes a new name not known through existing verdict/protected/observed-domain checks. |
+| 14 | Cached AI verdict | Active non-benign verdicts block unless audit-only; benign/disabled verdicts are allowed. |
+| 15 | Otherwise | Forward to the selected upstream. |
+
+A subnet CIDR is a client-IP match, not an 802.1Q/VLAN-tag match. Network configuration must ensure Bastion sees the intended client source IPs; NAT can collapse many devices to one address.

@@ -1,0 +1,49 @@
+# Threat Visibility and Integrations
+
+## DNS tunneling heuristic
+
+Under **Settings → Threat Detection**, administrators can configure the DNS tunneling detector, minimum subdomain length and entropy threshold, and optional auto-isolation. The same detector status and detection log are available in **Defense Center**. Defaults are disabled, entropy threshold `3.8`, minimum subdomain length `45`, and auto-isolation off.
+
+The detector examines DNS subdomain labels after separating the registrable apex. It can flag a long label at or above the configured length and Shannon entropy threshold. It also tracks high-entropy unique subdomains per client/apex in a 60-second sliding window and flags a burst at 12 unique labels. Some service-discovery, PTR, and other common DNS query types/domains are exempted by code.
+
+When **Auto-Isolate** is on, a new qualifying detection creates a client-level Block All Access override for 60 minutes. The event is stored in the local `shield.db` detection table and appears in the Defense Center; it can also be forwarded if SIEM forwarding is configured. This is heuristic triage, not a proof of exfiltration. False positives are possible, and DNS-only isolation affects DNS requests routed through Bastion; it does not firewall the client's other traffic.
+
+## Event Forwarding: webhook and RFC 5424 Syslog
+
+Open **Settings → Event Forwarding** or the forwarding card in **Defense Center**. Forwarding is off by default. Choose **JSON Webhook**, **Syslog UDP**, or **Syslog TCP**; set the destination URL or host/port; choose event types; save; then use **Send Test Event** to verify connectivity. The default Syslog port is `514`.
+
+Selectable event types are `perimeter_drop`, `tunneling_alert`, `query_spike`, and `geo_violation`. Delivery uses a bounded asynchronous queue, so DNS request handling does not wait for collector delivery. Webhook requests have a short timeout and do not follow redirects. Use HTTPS for encrypted webhook transport. Plain HTTP webhooks and Syslog UDP/TCP do not encrypt the event in transit.
+
+Generic JSON webhook payload shape (Discord and Slack URLs use destination-specific formats):
+
+```json
+{
+  "timestamp": "2026-11-27T14:30:00.000Z",
+  "source": "bastion-dns",
+  "severity": "HIGH",
+  "event_type": "tunneling_alert",
+  "client_ip": "192.168.30.42",
+  "domain": "long-label.example.net",
+  "details": {
+    "subdomain": "long-label",
+    "apex_domain": "example.net",
+    "shannon_entropy": 4.1,
+    "subdomain_length": 48,
+    "unique_subdomains_60s": 12,
+    "auto_isolated": false,
+    "reason": "..."
+  }
+}
+```
+
+This example illustrates the actual common envelope and a tunneling event's details; other event types have event-specific details. They can include transport/reason/count for perimeter drops, query rate/count/baseline for query spikes, or upstream IP/name/country/organization/reason for geofence violations. Event data may contain client IPs and queried domains. The RFC 5424 Syslog message includes the same standardized event JSON in its message portion.
+
+## Optional Experimental Gemini features
+
+The AI Engine is experimental, off by default, and requires a Gemini API key saved by an administrator in **Settings → AI Engine** plus explicit enablement. It does not require a key merely to run Bastion. The UI warning identifies this as experimental and results are advisory; cached non-benign verdicts may be used by DNS policy when enabled, while domain review itself does not automatically change policy.
+
+When enabled, the background classifier sends batches of up to 15 unfamiliar eligible domain names and the configured aggression/sensitivity value to Google Gemini. It does not send the client IP, device name, query count, or DNS timestamp in that classification prompt. The Gemini response is stored locally as category, confidence, reason, risk, and rationale fields.
+
+An elevated-risk follow-up can query RDAP and `crt.sh` for the domain, then send Gemini a prompt containing the domain, a name-based hint, RDAP registration evidence, and certificate-transparency evidence. This prompt does not include the local Bastion client/query counts or DNS timestamps. The RDAP/CT requests themselves disclose the looked-up domain to those public services. Google receives ordinary API connection and account metadata; usage may incur charges. The feature is asynchronous, but it uses the appliance's CPU/network and external services. Disable Experimental AI to stop those calls.
+
+Other outbound flows exist even with Gemini disabled: Bastion forwards allowed DNS queries to the chosen resolver; enabled feed checks contact feed publishers; upstream geolocation can send an upstream resolver IP to `ipwho.is`; and service favicon display requests send the displayed service domain to Google's favicon endpoint. Consult the in-app privacy notes and `DNS_SECURITY.md` for details.
