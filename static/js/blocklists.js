@@ -8,6 +8,7 @@ let blEditingId = null;
 let blPollTimer = null;
 let blAutoUpdatePollTimer = null;
 let blAutoUpdateAvailable = false;
+let blDemoSimulation = false;
 
 function getListsRootEl() {
   return byId("v-lists") || byId("view-lists") || document.querySelector('#v-rules [data-view-subpanel="blocklists"]');
@@ -45,6 +46,7 @@ function mountBlocklistsDom() {
       </div>
     </header>
     <p class="tab-description-header">Manage all DNS blocklist feeds in one unified list. Toggle, rename, delete, or add new blocklist URLs—changes are staged without interrupting DNS until you click <b>Sync Shield</b>.</p>
+    <div id="blDemoSyncNotice" role="status" style="display:none;margin:0 0 14px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--warn) 10%,var(--panel));color:var(--tx);font-size:12px;line-height:1.5">Demo limitation: Shield feed syncing is disabled here. This demo uses isolated sample data and is not connected to a DNS resolver; syncing feeds will not update a real Shield database.</div>
 
     <div id="shieldBanner" class="shield-banner" hidden>
       <div class="row" style="justify-content:space-between">
@@ -338,6 +340,11 @@ function renderUnifiedFeedsTable() {
 }
 
 function renderBlocklistsOverview(data = {}) {
+  if (Object.prototype.hasOwnProperty.call(data, "demo_simulation")) {
+    blDemoSimulation = Boolean(data.demo_simulation);
+    const demoNotice = byId("blDemoSyncNotice");
+    if (demoNotice) demoNotice.style.display = blDemoSimulation ? "block" : "none";
+  }
   if (Array.isArray(data.sources)) {
     blSources = data.sources;
     allBlocklistSources = data.sources;
@@ -371,8 +378,12 @@ function renderBlocklistsOverview(data = {}) {
 
   renderUnifiedFeedsTable();
   renderSyncButtonAndBanner(sh);
-  if (data.auto_update) renderAutoUpdateControls(data.auto_update);
-  else renderAutoUpdateUnavailable();
+  if (Object.prototype.hasOwnProperty.call(data, "auto_update")) {
+    if (data.auto_update && typeof data.auto_update === "object") renderAutoUpdateControls(data.auto_update);
+    else renderAutoUpdateUnavailable();
+  } else if (!blAutoUpdateAvailable) {
+    renderAutoUpdateUnavailable();
+  }
 }
 
 function renderAutoUpdateControls(config = {}) {
@@ -381,13 +392,13 @@ function renderAutoUpdateControls(config = {}) {
   const last = byId("blAutoLastUpdate");
   if (!toggle || !interval || !last) return;
   blAutoUpdateAvailable = true;
-  toggle.disabled = false;
+  toggle.disabled = blDemoSimulation;
   const help = byId("blAutoUpdateHelp");
   if (help) help.hidden = true;
   const enabled = Boolean(config.enabled);
   toggle.setAttribute("aria-checked", String(enabled));
   toggle.title = `Automatic blocklist updates are ${enabled ? "on" : "off"}`;
-  interval.disabled = !enabled;
+  interval.disabled = !enabled || blDemoSimulation;
   if (document.activeElement !== interval && config.interval_hours) {
     interval.value = String(config.interval_hours);
   }
@@ -409,6 +420,7 @@ function renderAutoUpdateUnavailable() {
 }
 
 async function saveAutoUpdateSettings() {
+  if (blDemoSimulation) return;
   const toggle = byId("blAutoUpdateToggle");
   const interval = byId("blAutoUpdateInterval");
   if (!toggle || !interval) return;
@@ -475,6 +487,21 @@ async function handleStagedToggle(feedId, nextEnabled) {
 }
 
 async function triggerShieldSyncRun(forceRefresh = false) {
+  if (blDemoSimulation) {
+    const message = "This is a simulated demo using isolated sample data. Shield feed syncing is unavailable here and will not update a live DNS resolver.";
+    if (typeof confirmInApp === "function") {
+      confirmInApp({
+        title: "Shield sync unavailable in demo",
+        message,
+        confirmLabel: "Understood",
+        cancelLabel: "Close",
+        danger: false
+      });
+    } else {
+      toast(message);
+    }
+    return;
+  }
   const syncBtn = byId("syncShieldBtn");
   if (syncBtn) syncBtn.disabled = true;
   try {
