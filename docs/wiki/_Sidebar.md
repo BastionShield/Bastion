@@ -1,6 +1,7 @@
 * [Home](Home)
 * [Installation and First Run](Installation-and-First-Run)
 * [Dashboard and Telemetry](Dashboard-and-Telemetry)
+* [Client Inspector](Client-Inspector)
 * [Filtering and Blocklists](Filtering-and-Blocklists)
 * [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets)
 * [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch)

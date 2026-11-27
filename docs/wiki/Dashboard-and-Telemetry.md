@@ -6,9 +6,25 @@ The sidebar contains **Home**, **Clients & Groups**, **Allow / Deny**, **Blockli
 
 ## Home and Overview cards
 
-The Home dashboard contains the **Query Actions** chart, **Client Activity**, and **Live traffic** table, plus the configurable **Overview** card group. Administrators can use **Cards** to choose between one and eight cards; the current default selection is persisted with the user profile. The group can be positioned at the top, left, right, or bottom of the full dashboard, and dashboard sections/cards can be reordered. Preferences are saved per user.
+The Home dashboard contains the **Query Actions** chart, **Client Activity**, and **Live traffic** table, plus the configurable **Overview** card group. Signed-in users can use **Cards** to choose between one and eight cards; the current default selection is saved with the user profile. Available cards include total queries, blocked queries and percentage, top blocked/allowed domains, top clients, Shield rules, System Health, upstream latency, DNS cache hit rate, and uptime. Card availability can depend on role and appliance support. CPU temperature is host-dependent and may display unavailable.
 
-Overview metrics include total queries, blocked queries and percentage, top blocked/allowed domains, top clients, Shield rules, system health (QPS, CPU temperature when supported, and 1-minute CPU load), upstream latency, and uptime. Some cards open detail views: top-domain cards show rankings and allow a domain's client list to be opened; **System Health** opens enforcement-assurance details; **Shield Rules** opens Blocklists. Card availability can depend on role and appliance support. CPU temperature is host-dependent and may display unavailable.
+### Choose which Overview cards appear
+
+1. In **Home**, select **Cards** in the Overview heading.
+2. The **Overview cards** dialog shows the available cards with visual previews. Check a card to include it or uncheck it to remove it.
+3. Select **Apply** to save. You must keep at least one card and can show no more than eight at once. **Cancel** closes the dialog without applying the selection.
+
+The existing order of cards you keep is preserved. Newly selected cards are appended to the end of the current order. Card selection and ordering are saved to the signed-in user's profile.
+
+### Reorder cards inside Overview
+
+Each card has a six-dot drag handle on its left edge. Press and hold that handle, move the card up or down in the Overview group, and release when the other cards have shifted to the intended order. Dragging from the handle prevents an ordinary click on a card from being treated as a reorder. Click elsewhere on an actionable card to open its detail view.
+
+For keyboard reordering, focus a card and press **Alt+↑** or **Alt+↓** to move it one position. The saved order belongs to the current user profile.
+
+The group controls are separate from card reordering. On desktop, drag the dotted handle in the Overview heading to move the entire Overview group to a dashboard drop area. On mobile, that handle is hidden and the placement button opens a layout preview where you can choose **Top** or **Bottom** of the full page; left/right are unavailable. The **Cards** button only selects which metric cards are included. Group placement is saved to the user profile.
+
+Overview metric cards include top blocked/allowed domain rankings, top clients, Shield rule count, system health (QPS, CPU temperature when supported, and 1-minute CPU load), upstream latency, DNS cache hit rate, and uptime. Top-domain cards show rankings and can open a domain's client list; **System Health** opens enforcement-assurance details; **Shield Rules** opens Blocklists.
 
 ## Query charts
 
@@ -18,9 +34,9 @@ Each chart has its own **Live Stream / 24h** toggle. Live mode draws the current
 
 The table shows recent DNS requests saved in local query history. Use the client, domain, category, and action filters, the domain search field, and row-count selector. The default is 500 rows; the selector offers 500, 1000, 1500, 2000, and All rows. **Clear Query History** deletes saved query-history rows; it does not clear rules or blocklists. Read-only accounts see only data allowed by their assigned-device scope.
 
-## Clients and client details
+## Clients and Client Inspector
 
-**Clients & Groups** lists discovered/active devices and groups. Search by device name, IP, MAC, or hostname; use group and activity filters; **Scan ARP / PTR** asks Bastion to perform an immediate discovery scan. A device row opens Client Inspector, which shows recent DNS activity, device identity/fingerprint evidence and policy controls available to the current user. Discovery depends on the local network, gateway, and host capabilities; identification may be incomplete.
+**Clients & Groups** lists discovered/active devices and groups. Search by device name, IP, MAC, hostname, subnet label, or device type; use group and activity filters; **Scan ARP / PTR** asks Bastion to perform an immediate discovery scan. Click a device name to open Client Inspector. Its identity, classification, group, override, service, and traffic controls are documented in [Client Inspector](Client-Inspector.md). Discovery depends on the local network, gateway, and host capabilities; identification may be incomplete.
 
 ## Operational Logging
 

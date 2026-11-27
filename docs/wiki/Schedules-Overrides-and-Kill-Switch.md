@@ -9,6 +9,12 @@
 
 The default recurring schedule editor values are 15:00–18:00, Monday through Friday; change them before saving if those hours are not intended. Recurring schedules use the appliance's local timezone; the UI does not expose a separate timezone selector. Active service rules are compiled in the background.
 
+## Block all DNS from one client
+
+To block DNS queries from a single device, open **Clients & Groups**, select the device, and use **Client Policy Override** in Client Inspector. Select **Block All Access**, choose **Indefinite** or a timer/schedule, then apply the block. The active override is shown in the inspector and can be removed with **Revoke ×**. If a group override already governs that client, remove or revoke the group override first.
+
+This blocks DNS requests only when they reach Bastion; it does not disable the device's network connection or block other protocols. A secondary resolver, encrypted DNS, or VPN may bypass the DNS policy. See [Client Inspector](Client-Inspector.md#block-one-devices-dns-completely).
+
 ## Temporary client/group override
 
 The override controls are in **Allow / Deny → Client & Group Policy Overrides**. Choose **Temp Bypass** or **Block All Access**, select a client or group, choose 15m, 30m, 60m, Indefinite, or Custom, optionally add a note, and click **Activate Temp Bypass** / the corresponding block action. Active overrides are listed on the page and can be revoked early.

@@ -16,6 +16,7 @@ Bastion is a DNS policy point, not a general firewall. It cannot force clients t
 |---|---|
 | [Installation and First Run](Installation-and-First-Run.md) | Supported runtime, install steps, systemd example, DNS port conflicts, first login |
 | [Dashboard and Telemetry](Dashboard-and-Telemetry.md) | Overview cards, charts, live traffic, client details, operational logs |
+| [Client Inspector](Client-Inspector.md) | Device identity, service controls, DNS-only client blocking, and traffic actions |
 | [Filtering and Blocklists](Filtering-and-Blocklists.md) | Shield feeds, automatic checks, syncing, custom allow/block rules |
 | [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md) | Per-device and group policies, CIDR posture, actual evaluation precedence |
 | [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md) | Recurring service rules, temporary overrides, emergency lock behavior |

@@ -2,15 +2,19 @@
 
 ## Clients and groups
 
-Open **Clients & Groups**. Client discovery is based on DNS activity and local network information; names, MAC addresses, PTR records, and device-type suggestions may be unavailable or stale. Use **Scan ARP / PTR** for an immediate scan. Rename a client, assign it to groups, or open its Client Inspector to review traffic and device details.
+Open **Clients & Groups**. Client discovery is based on DNS activity and local network information; names, MAC addresses, PTR records, and device-type suggestions may be unavailable or stale. Use **Scan ARP / PTR** for an immediate scan. Rename a client, assign it to groups, or open its Client Inspector to review traffic and device details. See [Client Inspector](Client-Inspector.md) for a step-by-step explanation of every inspector control.
 
-The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against its client-level rules and applicable group rules.
+The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against the client-level rules and applicable group rules. Removing a client from a custom group changes which group policies it inherits; it does not disconnect the device.
 
 ## Service policies
 
 Open **Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.
 
-Service rules can be permanent, one-shot timers, or recurring schedules. See [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md). A client-level service exception can suppress an inherited group service restriction for the matching service/domain; changing inherited group policy may affect every member of that group.
+For an individual device, open **Clients & Groups → [device] → Blocked Services** in Client Inspector. Search or choose a category, then click a service card/switch to block or unblock that catalogued service for that device. Use the card's **Always**, **Timer**, or **Schedule** timing control before applying a new block. Timers expire; recurring schedules use selected days and local start/end times.
+
+A group-inherited block is clearly labeled. Enabling that service from Client Inspector removes the block from the group policy and affects every member of that group; confirm the group-wide action only when intended. If the client has a separate direct block, that direct rule may continue blocking the service. Client Inspector does not offer a per-device allow exception to a group-inherited service rule. A client-wide **Temp Bypass** is broader and bypasses ordinary filtering for all DNS requests from that client.
+
+Service rules can be permanent, one-shot timers, or recurring schedules. See [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md). To block all DNS for only one client, use **Client Policy Override → Block All Access** in Client Inspector; this is still DNS enforcement, not a network firewall or device disconnect. See [Client Inspector](Client-Inspector.md#block-one-devices-dns-completely).
 
 ## CIDR subnet policies
 
