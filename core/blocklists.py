@@ -239,6 +239,10 @@ _SHIELD_STATE = {
     "sources_done": 0,
     "sources_total": 0,
     "rules_parsed": 0,
+    "previous_rules": None,
+    "added_rules": None,
+    "removed_rules": None,
+    "unchanged_rules": None,
     "last_completed": None,
     "last_error": None,
     "warnings": [],
@@ -1431,6 +1435,10 @@ class BlocklistManager:
                 "sources_total": total,
                 "progress_pct": pct,
                 "rules_parsed": _SHIELD_STATE["rules_parsed"],
+                "previous_rules": _SHIELD_STATE.get("previous_rules"),
+                "added_rules": _SHIELD_STATE.get("added_rules"),
+                "removed_rules": _SHIELD_STATE.get("removed_rules"),
+                "unchanged_rules": _SHIELD_STATE.get("unchanged_rules"),
                 "last_completed": _SHIELD_STATE["last_completed"],
                 "last_error": _SHIELD_STATE["last_error"],
                 "warnings": list(_SHIELD_STATE["warnings"]),
@@ -1455,6 +1463,10 @@ class BlocklistManager:
                 "sources_done": 0,
                 "sources_total": 0,
                 "rules_parsed": 0,
+                "previous_rules": None,
+                "added_rules": None,
+                "removed_rules": None,
+                "unchanged_rules": None,
                 "last_error": None,
                 "warnings": [],
                 "rerun_requested": False,
@@ -1742,6 +1754,21 @@ class BlocklistManager:
 
         return time.perf_counter() - t_db
 
+    def _count_rule_delta(self, new_domains):
+        """Count exact unique-domain additions and removals without allocating diff sets."""
+        self._ensure_mem_cache()
+        with _MEM_CACHE_LOCK:
+            snapshot = _SHIELD_MEM_SNAPSHOT
+            previous_domains = (
+                snapshot.domains_set
+                if snapshot.loaded and snapshot.path == self.shield_db_path
+                else set()
+            )
+
+        added = sum(1 for domain in new_domains if domain not in previous_domains)
+        removed = sum(1 for domain in previous_domains if domain not in new_domains)
+        return len(previous_domains), added, removed, len(new_domains) - added
+
     def update_lists(self, force_refresh=False):
         t_start = time.perf_counter()
         now = time.time()
@@ -1772,13 +1799,24 @@ class BlocklistManager:
                 with conn:
                     conn.execute("UPDATE blocklist_sources SET rule_count = 0, domain_count = 0, last_error = '';")
                 all_feeds = [dict(r) for r in conn.execute("SELECT * FROM blocklist_sources ORDER BY id ASC").fetchall()]
-            db_sec = self._atomic_swap_shield_state(set(), [], feeds_snapshot=all_feeds)
+            empty_domains = set()
+            previous_total, added, removed, unchanged = self._count_rule_delta(empty_domains)
+            delta_detail = f"{added:,} added, {removed:,} removed, {unchanged:,} unchanged"
+            with _SHIELD_LOCK:
+                _SHIELD_STATE["previous_rules"] = previous_total
+                _SHIELD_STATE["added_rules"] = added
+                _SHIELD_STATE["removed_rules"] = removed
+                _SHIELD_STATE["unchanged_rules"] = unchanged
+                _SHIELD_STATE["current_source"] = ""
+                _SHIELD_STATE["status_detail"] = f"Comparing active and compiled Shield rules: {delta_detail}"
+            _append_log(f"Rule change summary: {delta_detail} (previously {previous_total:,}, now 0).")
+            db_sec = self._atomic_swap_shield_state(empty_domains, [], feeds_snapshot=all_feeds)
             with _SHIELD_LOCK:
                 _SHIELD_STATE["status"] = "healthy"
                 _SHIELD_STATE["status_label"] = "Healthy"
-                _SHIELD_STATE["status_detail"] = "0 active lists"
+                _SHIELD_STATE["status_detail"] = f"0 active lists | Rule changes: {delta_detail}"
                 _SHIELD_STATE["rules_parsed"] = 0
-            _append_log(f"Shield Sync complete in {db_sec:.2f}s — 0 rules active.")
+            _append_log(f"Atomic Shield swap complete in {db_sec:.2f}s — 0 rules active; {added:,} added, {removed:,} removed.")
             return 0
 
         # Use 2 threads max on Raspberry Pi so background downloads/parsing never starve the main event loop
@@ -1854,9 +1892,17 @@ class BlocklistManager:
             f"Combined {raw_total:,} raw domains -> {unique_total:,} unique domains in {union_elapsed:.2f}s "
             f"({cached_hit_count}/{total_sources} feeds served from instant local cache)"
         )
-
+        previous_total, added, removed, unchanged = self._count_rule_delta(master_domains)
+        delta_detail = f"{added:,} added, {removed:,} removed, {unchanged:,} unchanged"
         with _SHIELD_LOCK:
             _SHIELD_STATE["rules_parsed"] = unique_total
+            _SHIELD_STATE["previous_rules"] = previous_total
+            _SHIELD_STATE["added_rules"] = added
+            _SHIELD_STATE["removed_rules"] = removed
+            _SHIELD_STATE["unchanged_rules"] = unchanged
+            _SHIELD_STATE["current_source"] = ""
+            _SHIELD_STATE["status_detail"] = f"Comparing active and compiled Shield rules: {delta_detail}"
+        _append_log(f"Rule change summary: {delta_detail} (previously {previous_total:,}, now {unique_total:,}).")
 
         with closing(self._get_conn()) as conn:
             conn.row_factory = sqlite3.Row
@@ -1897,20 +1943,21 @@ class BlocklistManager:
             if failed_count == total_sources and total_sources > 0:
                 _SHIELD_STATE["status"] = "error"
                 _SHIELD_STATE["status_label"] = "Error"
-                _SHIELD_STATE["status_detail"] = "; ".join(warnings)
+                _SHIELD_STATE["status_detail"] = f"{'; '.join(warnings)} | Rule changes: {delta_detail}"
                 _SHIELD_STATE["last_error"] = "; ".join(warnings)
             elif warnings:
                 _SHIELD_STATE["status"] = "warning"
                 _SHIELD_STATE["status_label"] = "Warning"
-                _SHIELD_STATE["status_detail"] = "; ".join(warnings)
+                _SHIELD_STATE["status_detail"] = f"{'; '.join(warnings)} | Rule changes: {delta_detail}"
                 _SHIELD_STATE["last_error"] = "; ".join(warnings)
             else:
                 _SHIELD_STATE["status"] = "healthy"
                 _SHIELD_STATE["status_label"] = "Healthy"
-                _SHIELD_STATE["status_detail"] = f"All {total_sources} lists synced ({cached_hit_count} cached)"
+                _SHIELD_STATE["status_detail"] = f"All {total_sources} lists synced ({cached_hit_count} cached) | Rule changes: {delta_detail}"
                 _SHIELD_STATE["last_error"] = None
 
         _append_log(
-            f"Atomic Shield swap complete in {db_elapsed:.2f}s (total {total_elapsed:.2f}s) — {unique_total:,} unique Shield rules active."
+            f"Atomic Shield swap complete in {db_elapsed:.2f}s (total {total_elapsed:.2f}s) — "
+            f"{unique_total:,} unique Shield rules active; {added:,} added, {removed:,} removed."
         )
         return unique_total

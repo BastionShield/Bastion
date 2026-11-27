@@ -52,6 +52,9 @@ function mountBlocklistsDom() {
         <span id="shieldCountTxt" class="mono" style="color:var(--mut);font-size:12px">0 domains compiled</span>
       </div>
       <div class="shield-track"><div id="shieldFill" class="shield-fill"></div></div>
+      <div id="shieldBackgroundNotice" class="shield-background-notice" role="status" aria-live="polite" hidden>
+        This update is running in the background. You can keep using Bastion; the current Shield rules stay active until the new set is ready.
+      </div>
     </div>
 
     <div id="blPendingNotice" class="bl-pending-strip hidden" hidden>
@@ -189,6 +192,8 @@ function renderSyncButtonAndBanner(sh = {}) {
   const banner = byId("shieldBanner");
   if (banner) {
     banner.hidden = !isUpdating;
+    const backgroundNotice = byId("shieldBackgroundNotice");
+    if (backgroundNotice) backgroundNotice.hidden = !isUpdating;
     if (isUpdating) {
       if (byId("shieldStatusTxt")) {
         byId("shieldStatusTxt").textContent = sh.current_source
@@ -478,7 +483,7 @@ async function triggerShieldSyncRun(forceRefresh = false) {
       force_refresh: Boolean(forceRefresh)
     });
     renderBlocklistsOverview(res);
-    toast(forceRefresh ? "Force-refreshing all enabled feeds from upstream…" : "Compiling staged feeds using fast local cache…");
+    toast("Shield update started in the background. You can continue using Bastion.");
     startShieldSyncStatusPolling();
   } catch (err) {
     if (syncBtn) syncBtn.disabled = false;
@@ -496,7 +501,13 @@ function startShieldSyncStatusPolling() {
       if (!sh.updating) {
         clearInterval(blPollTimer);
         blPollTimer = null;
-        toast(`Shield Sync complete — ${fmt(d.total_rules || 0)} domains active`);
+        if (sh.status === "error") {
+          toast("Shield Sync failed — " + (sh.last_error || "check the Shield update log"));
+        } else if (typeof sh.added_rules === "number" && typeof sh.removed_rules === "number") {
+          toast(`Shield Sync complete — ${fmt(sh.added_rules)} added, ${fmt(sh.removed_rules)} removed; ${fmt(d.total_rules || 0)} active`);
+        } else {
+          toast(`Shield Sync complete — ${fmt(d.total_rules || 0)} domains active`);
+        }
       }
     } catch (_) {
       clearInterval(blPollTimer);
