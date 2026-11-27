@@ -3393,14 +3393,14 @@ const colsTr = [
     return `<span class="client-cell-inline" style="color:${getActionColor(r.action_detail || r.action)}" ${inspectAttrs}>${iconHtml}<span class="${nameClass}" title="${esc(tip)}">${esc(dispName)}</span>${renderBlockedServiceIcons(blockedServices)}${vlanHtml}</span>`;
   }, "mono col-client"],
   ["Domain", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${esc(r.domain)}</span>`, "mono"],
-  ["Type", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${esc(r.qtype)}</span>`, "mono"],
-  ["Action", r => {
+  ["Decision", r => {
     const blocked = displayAction(r.action_detail || r.action) === "blocked";
     return pill(blocked ? "block_static" : "allow", blocked ? "Blocked" : "Allowed");
   }],
-  ["Category", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${esc(displayCategory(r.category))}</span>`],
-  ["Blocklist / Shield", r => `<span style="color:${getActionColor(r.action_detail || r.action)}" title="${esc(displayBlocklist(r))}">${esc(displayBlocklist(r))}</span>`, "mono"],
-  ["", r => {
+  ["Matched by", r => `<span style="color:${getActionColor(r.action_detail || r.action)}" title="${esc(displayBlocklist(r))}">${esc(displayBlocklist(r))}</span>`, "mono"],
+  ["Category", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${esc(displayCategory(r.category))}</span>`, "traffic-col-category"],
+  ["Type", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${esc(r.qtype)}</span>`, "mono traffic-col-type"],
+  ["Rule", r => {
     const disp = displayAction(r.action);
     const isBlocked = disp === "blocked";
     if (isBlocked) {
@@ -3408,7 +3408,7 @@ const colsTr = [
     } else {
       return `<button class="btn sm dan" data-action-toggle="block" data-domain="${esc(r.domain)}">Block</button>`;
     }
-  }]
+  }, "traffic-col-rule"]
 ];
 
 function syncFilterOptions(statsData = null) {
@@ -3692,12 +3692,12 @@ const clientInspectModal = byId("clientInspectModal");
 const colsClientTraffic = [
   ["Time", r => `<span style="color:${getActionColor(r.action_detail || r.action)}">${clock(r.timestamp)}</span>`, "mono"],
   ["Domain", r => `<span class="ci-dom-cell" style="color:${getActionColor(r.action_detail || r.action)}" title="${esc(r.domain)}">${esc(r.domain)}</span>`, "mono"],
-  ["Action", r => {
+  ["Decision", r => {
     const blocked = displayAction(r.action_detail || r.action) === "blocked";
     return pill(blocked ? "block_static" : "allow", blocked ? "Blocked" : "Allowed");
   }],
-  ["Blocklist / Shield", r => `<span style="color:${getActionColor(r.action_detail || r.action)}" title="${esc(displayBlocklist(r))}">${esc(displayBlocklist(r))}</span>`, "mono"],
-  ["", r => {
+  ["Matched by", r => `<span style="color:${getActionColor(r.action_detail || r.action)}" title="${esc(displayBlocklist(r))}">${esc(displayBlocklist(r))}</span>`, "mono"],
+  ["Rule", r => {
     const disp = displayAction(r.action);
     const isBlocked = disp === "blocked";
     return isBlocked
@@ -3706,7 +3706,7 @@ const colsClientTraffic = [
   }]
 ];
 
-const CI_COLGROUP = `<colgroup><col class="ci-col-time"><col class="ci-col-domain"><col class="ci-col-action"><col class="ci-col-blocklist"><col class="ci-col-btn"></colgroup>`;
+const CI_COLGROUP = `<colgroup><col class="ci-col-time"><col class="ci-col-domain"><col class="ci-col-decision"><col class="ci-col-match"><col class="ci-col-rule"></colgroup>`;
 
 function ensureInspectorFingerprintPanel() {
   if (byId("ciFingerprintPanel")) return byId("ciFingerprintPanel");
