@@ -1094,6 +1094,10 @@ body.rbac-readonly main .view:not(#v-overview):not(#v-settings){display:none!imp
 
 .dashboard-reorderable-sections{display:flex;flex-direction:column;gap:6px;min-width:0}
 .dashboard-reorderable-sections>.dashboard-component-card{margin-top:0!important}
+.dashboard-traffic-section-group{display:flex;flex-direction:column;gap:18px;min-width:0;width:100%}
+.dashboard-traffic-section-group>#activeOverridesSection,.dashboard-traffic-section-group>.dashboard-component-card{margin-top:0!important}
+.dashboard-reorderable-sections>.dashboard-traffic-section-group.is-dashboard-section-dragging{opacity:.62}
+.dashboard-reorderable-sections>.dashboard-traffic-section-group.is-dashboard-section-dragging-hidden{visibility:hidden!important;opacity:1!important}
 .dashboard-section-drag-handle{display:inline-flex;flex:0 0 20px;align-items:center;justify-content:center;width:20px;height:28px;margin:0 7px 0 0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--muted);cursor:grab;touch-action:none;user-select:none}
 .dashboard-section-drag-handle svg{display:block;width:10px;height:16px;fill:currentColor;opacity:.85}
 .dashboard-section-drag-handle:hover,.dashboard-section-drag-handle:focus-visible{color:var(--tx);border-color:var(--accent,#18a9bc);outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#18a9bc) 22%,transparent)}

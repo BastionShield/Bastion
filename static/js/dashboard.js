@@ -806,12 +806,27 @@ function normalizedDashboardSectionOrder(order) {
 
 function ensureDashboardSectionReorder() {
   const content = byId("dashboardChartContent");
+  const trafficCard = byId("tw")?.closest(".card");
+  if (!content || !trafficCard) return;
+  let trafficGroup = byId("dashboardTrafficSectionGroup");
+  if (!trafficGroup) {
+    trafficGroup = document.createElement("div");
+    trafficGroup.id = "dashboardTrafficSectionGroup";
+    trafficGroup.className = "dashboard-traffic-section-group";
+  }
+  if (trafficCard.parentElement !== trafficGroup) {
+    const parent = trafficCard.parentElement;
+    if (!trafficGroup.parentElement && parent) parent.insertBefore(trafficGroup, trafficCard);
+    trafficGroup.appendChild(trafficCard);
+  }
+  const overrides = byId("activeOverridesSection");
+  if (overrides && overrides.parentElement !== trafficGroup) trafficGroup.insertBefore(overrides, trafficCard);
   const elements = {
     actions: byId("chartA")?.closest(".card"),
     clients: byId("chartC")?.closest(".card"),
-    traffic: byId("tw")?.closest(".card")
+    traffic: trafficGroup
   };
-  if (!content || Object.values(elements).some(card => !card)) return;
+  if (Object.values(elements).some(card => !card)) return;
 
   let stack = byId("dashboardReorderableSections");
   if (!stack) {
@@ -844,6 +859,11 @@ function ensureDashboardSectionReorder() {
   const getCard = target => target?.closest("[data-dashboard-section-key]");
   const orderFromDom = () => [...stack.children].map(card => card.dataset.dashboardSectionKey).filter(key => DASHBOARD_SECTION_DEFAULT_ORDER.includes(key));
   const saveOrder = () => {
+    const overrides = byId("activeOverridesSection");
+    const trafficCard = elements.traffic?.querySelector("#tw")?.closest(".card");
+    if (overrides && trafficCard && (overrides.parentElement !== elements.traffic || overrides.nextElementSibling !== trafficCard)) {
+      elements.traffic.insertBefore(overrides, trafficCard);
+    }
     const order = orderFromDom();
     if (currentUser) currentUser.dashboard_section_order = order;
     const workspace = byId("dashboardKpiWorkspace"), stats = byId("queryActionStats");
@@ -964,6 +984,12 @@ function applyDashboardSectionOrder(stack, order) {
   const normalized = normalizedDashboardSectionOrder(order);
   const cards = new Map([...stack.children].filter(card => card.dataset.dashboardSectionKey).map(card => [card.dataset.dashboardSectionKey, card]));
   normalized.forEach(key => { const card = cards.get(key); if (card) stack.appendChild(card); });
+  const trafficGroup = cards.get("traffic");
+  const trafficCard = trafficGroup?.querySelector("#tw")?.closest(".card");
+  const overrides = byId("activeOverridesSection");
+  if (trafficGroup && trafficCard && overrides && (overrides.parentElement !== trafficGroup || overrides.nextElementSibling !== trafficCard)) {
+    trafficGroup.insertBefore(overrides, trafficCard);
+  }
 }
 
 function history24PreferenceKey(graph = "") {
