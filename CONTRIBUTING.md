@@ -24,7 +24,7 @@ Do not use a live appliance database for development or tests. The root `.gitign
 ## Change guidelines
 
 - Keep DNS packet handling fast. Do not add synchronous network calls, slow disk operations, or external API calls to the resolver hot path.
-- Preserve existing client/group policy precedence, RBAC restrictions, kill-switch behavior, and IPv4/IPv6 UDP/TCP handling.
+- Preserve existing client/group policy precedence, RBAC restrictions, DNS Lock behavior, and IPv4/IPv6 UDP/TCP handling.
 - Keep optional Gemini and other API-backed functionality disabled unless explicitly configured by an administrator.
 - Update user-facing documentation when behavior, configuration, data flows, supported platforms, or security limits change.
 - Add or update focused tests for behavior changes. Keep tests deterministic and independent of external services and personal data.

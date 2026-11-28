@@ -13,7 +13,7 @@ Bastion is not a general network firewall, endpoint agent, VPN, or transparent D
 - DNS query names, client IP addresses, timestamps, response decisions, and associated telemetry stored in local databases.
 - User accounts, password hashes, role/device assignments, policy configuration, and signed-session key.
 - Optional Gemini API credentials and other integration credentials configured by the administrator.
-- Blocklist, allow/deny, client/group service, schedule, and emergency kill-switch policy state.
+- Blocklist, allow/deny, client/group service, schedule, and Emergency DNS Lock policy state.
 - Availability and integrity of DNS resolution and dashboard access.
 
 Treat the complete `data/` directory and its backups as sensitive. The session signing key is required to preserve existing signed sessions; databases and logs can reveal household or organizational browsing patterns.
@@ -37,7 +37,7 @@ Treat the complete `data/` directory and its backups as sensitive. The session s
 | Database, backup, or session-key disclosure | Runtime files are ignored by Git and documentation treats the data directory as sensitive | Local compromise, broad filesystem permissions, cloud backup exposure, or accidental sharing can expose browsing history and enable session continuity. |
 | Malicious or incorrect upstream/feed/integration response | Bastion uses configured upstreams and feeds; optional integrations can be disabled | Upstreams can observe or alter unencrypted DNS; feeds and external services can be unavailable or provide incorrect data. Review providers and retain local recovery access. |
 | Incorrect AI or enrichment assessment | Experimental AI is optional and requires explicit enablement/key; results should be treated as advisory | External services receive evidence when enabled and classifications can be wrong. Do not make unattended high-impact decisions without operator review. |
-| Kill-switch misunderstood as total network isolation | Documentation states that it affects DNS answers handled by Bastion and preserves management exceptions | It does not block IP traffic or prevent alternate DNS paths. It is not an emergency firewall or device isolation mechanism. |
+| Emergency DNS Lock misunderstood as total network isolation | Documentation states that it affects DNS answers handled by Bastion and preserves management exceptions | It does not block IP traffic or prevent alternate DNS paths. It is not an emergency firewall or device isolation mechanism. |
 | IPv6 or transport path bypasses the intended perimeter | Bastion attempts dual-stack UDP/TCP listeners and reports IPv4-only fallback; IPv6 clients can be checked with `ss` and `dig` | Platform socket behavior and network configuration vary. Operators must verify actual IPv4 and IPv6 reachability and firewall rules. |
 
 ## Operational assumptions

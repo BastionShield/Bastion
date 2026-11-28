@@ -1,4 +1,4 @@
-# Schedules, Overrides, and Kill-Switch
+# Schedules, Overrides, and Emergency DNS Lock
 
 ## Schedule a service rule
 
@@ -23,12 +23,12 @@ Timers expire automatically and normal Shield/service policy resumes. Indefinite
 
 A client/group temporary bypass is evaluated before domain filtering and forwards DNS for that target. A Block All Access override sinkholes the selected client/group, subject to the earlier custom allow rule ordering shown in [Policy Evaluation Precedence](Policies-Clients-Groups-and-Subnets.md). Read that table before using exceptions with broad scope.
 
-## Per-group kill switch
+## Per-group DNS Lock
 
 A group can have **Block All Access** enabled from group management. This is persistent until disabled, unlike a timed override. Check the selected group and its membership before saving; the built-in **All** group affects every client.
 
-## Emergency global Kill-Switch
+## Emergency DNS Lock
 
-The **Kill-Switch** control in the dashboard sidebar opens a confirmation dialog. Activating it enables an emergency DNS lock for 15 minutes. The interface displays the remaining time and refreshes the status. It can be disabled early from the same control. This emergency lock is persisted by Bastion and expires automatically.
+The **Emergency DNS Lock** control in the dashboard sidebar opens a confirmation dialog. Activating it enables Emergency DNS Lock for 15 minutes. The interface displays the remaining time and refreshes the status. It can be disabled early from the same control. This Emergency DNS Lock is persisted by Bastion and expires automatically.
 
-The emergency lock has local-management exemptions in the resolver: loopback DNS, private reverse lookups, and conditional local-domain queries remain available. It blocks other DNS forwarded through the listener. It does not change firewall rules, stop non-DNS traffic, or prevent clients from bypassing Bastion with another resolver.
+Emergency DNS Lock has local-management exemptions in the resolver: loopback DNS, private reverse lookups, and conditional local-domain queries remain available. It blocks other DNS forwarded through the listener. It does not change firewall rules, stop non-DNS traffic, or prevent clients from bypassing Bastion with another resolver.

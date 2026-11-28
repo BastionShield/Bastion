@@ -375,7 +375,7 @@ class PolicyEngine:
     Encapsulates all Bastion DNS security & filtering policies:
       - Inbound Perimeter & Subnet CIDR Locking
       - Upstream Country Geofencing & GeoIP Verification
-      - Unified Policy Overrides ('bypass' & 'block_all' + Group Kill-Switch)
+      - Unified Policy Overrides ('bypass' & 'block_all' + Group DNS Lock)
       - Multi-VLAN CIDR Policies, Shannon Entropy Tunneling Guard, Custom Rules,
         Blocked Services, Static Shield Blocklists, and Cached AI Verdicts.
     """
@@ -426,7 +426,7 @@ class PolicyEngine:
         self._last_service_schedule_signature = None
         self._last_synced_service_rows_sig = None
 
-        # Global emergency DNS lock; hot-path reads are in-memory only.
+        # Global Emergency DNS Lock; hot-path reads are in-memory only.
         self.emergency_lock_lock = threading.RLock()
         self.emergency_lock_active = False
         self.emergency_lock_triggered_at = None
@@ -469,7 +469,7 @@ class PolicyEngine:
                 self.emergency_lock_triggered_at = float(triggered_at) if is_active and triggered_at is not None else None
                 self.emergency_lock_expires_at = float(expires_at) if is_active and expires_at is not None else None
         except Exception as e:
-            logger.error("Could not load emergency lock state: %s", e)
+            logger.error("Could not load Emergency DNS Lock state: %s", e)
 
     def _persist_emergency_lock_state(self, active, triggered_at=None, expires_at=None):
         with closing(self._get_shield_conn()) as conn:
@@ -517,7 +517,7 @@ class PolicyEngine:
                     self.emergency_lock_triggered_at = None
                     self.emergency_lock_expires_at = None
                 except Exception as e:
-                    logger.error("Could not persist emergency lock expiry: %s", e)
+                    logger.error("Could not persist Emergency DNS Lock expiry: %s", e)
         return expired
 
     def is_emergency_lock_active(self):
@@ -938,7 +938,7 @@ class PolicyEngine:
             "status_reason": reason,
         }
 
-    # ---- 3. Unified Policy Overrides ('bypass' & 'block_all' + Group Kill-Switch) ----
+    # ---- 3. Unified Policy Overrides ('bypass' & 'block_all' + Group DNS Lock) ----
     def _start_bypass_db_worker(self):
         if self.bypass_db_worker_started:
             return
@@ -1124,7 +1124,7 @@ class PolicyEngine:
                                 "group_name": gname,
                                 "target_label": f"Group: {gname}",
                                 "expires_at": None,
-                                "reason": "Group Kill-Switch",
+                                "reason": "Group DNS Lock",
                             })
 
             loaded.sort(key=self._override_sort_key)
@@ -1165,7 +1165,7 @@ class PolicyEngine:
                     "group_name": gname,
                     "target_label": target_label,
                     "expires_at": None,
-                    "reason": "Group Kill-Switch",
+                    "reason": "Group DNS Lock",
                 })
                 self.active_bypasses.sort(key=self._override_sort_key)
 
@@ -1177,7 +1177,7 @@ class PolicyEngine:
                             sconn.execute(
                                 "INSERT OR REPLACE INTO temporary_bypasses "
                                 "(id, override_type, client_ip, group_id, target_label, expires_at, reason) "
-                                "VALUES (?, 'block_all', '', ?, ?, NULL, 'Group Kill-Switch')",
+                                "VALUES (?, 'block_all', '', ?, ?, NULL, 'Group DNS Lock')",
                                 (bid, int(resolved_gid), target_label)
                             )
                 self._enqueue_bypass_db_op(_db_sync_on)
@@ -1887,7 +1887,7 @@ class PolicyEngine:
           2. Active Client / Group Policy Override
           3. Explicit Custom Allow Rules
           4. Shannon Entropy DNS Tunneling & Exfiltration Guard (+ Auto-Isolate)
-          5. Active 'Block All Access' Override or Group Kill-Switch
+          5. Active 'Block All Access' Override or Group DNS Lock
           6. Multi-VLAN / Subnet Aware Policy Mapping (bypass, telemetry block, audit_only)
           7. Explicit Custom Block Rules
           8. Per-Client, then Per-Group Blocked Services
@@ -1908,7 +1908,7 @@ class PolicyEngine:
             b_reason = active_bypass.get("reason") or active_bypass.get("target_label") or "Temp Bypass"
             return "forward", "allow", f"Bypass ({b_reason})", "-"
 
-        # 2. Explicit Custom Allow Rules (override Kill-Switch, Tunneling Guard, & Subnet Policies)
+        # 2. Explicit Custom Allow Rules (override DNS Lock, Tunneling Guard, & Subnet Policies)
         is_allowed_custom, _ = self.guards.match_custom_allow_only(
             domain,
             active_group_ids=active_group_ids,
@@ -1945,15 +1945,15 @@ class PolicyEngine:
                 )
                 return "sinkhole", "block_static", "DNS Tunneling", bl_label
 
-        # 4. Active 'Block All Access' Override or Group Kill-Switch
+        # 4. Active 'Block All Access' Override or Group DNS Lock
         if active_block_all is not None:
             t_lbl = active_block_all.get("target_label") or norm_ip
-            return "sinkhole", "block_static", "Kill-Switch", f"Blocked (Block All: {t_lbl})"
+            return "sinkhole", "block_static", "DNS Lock", f"Blocked (Block All: {t_lbl})"
 
         if self.client_manager is not None:
             ks_active, ks_group_name = self.client_manager.check_killswitch_for_groups(active_group_ids)
             if ks_active:
-                return "sinkhole", "block_static", "Kill-Switch", f"Blocked (Kill-Switch: {ks_group_name})"
+                return "sinkhole", "block_static", "DNS Lock", f"Blocked (DNS Lock: {ks_group_name})"
 
         # 5. Multi-VLAN / Subnet Aware Policy Mapping (Longest-Prefix CIDR Match)
         subnet_pol = self.subnet_policy_engine.match_ip(norm_ip) if self.subnet_policy_engine is not None else None

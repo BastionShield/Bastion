@@ -26,7 +26,7 @@ Open **Allow / Deny**. In **Add Domain Override**, choose one or more target gro
 
 **Auto-Regex** converts a domain into a common apex-and-subdomain expression; **Convert to Regex** converts the current input. Review the pattern type, action, and group scope in the table before saving. Use the search and filters to locate existing rules. Global **All** group rules have different scope from a rule targeted at selected groups.
 
-In query evaluation, emergency quarantine and an active bypass are handled before domain rules. An explicit custom allow rule is checked before tunneling detection, kill-switch/block-all, subnet postures, custom block rules, service restrictions, Shield lists, and cached AI decisions. This means a custom allow can override some later policy checks; do not use it as a casual exception to an emergency quarantine.
+In query evaluation, emergency quarantine and an active bypass are handled before domain rules. An explicit custom allow rule is checked before tunneling detection, DNS Lock/block-all, subnet postures, custom block rules, service restrictions, Shield lists, and cached AI decisions. This means a custom allow can override some later policy checks; do not use it as a casual exception to an emergency quarantine.
 
 ## Safety override
 

@@ -1380,8 +1380,8 @@ class Resolver:
         if (self.policy_engine.is_emergency_lock_active()
                 and not self._is_emergency_management_query(norm_ip, domain, question.rdtype)):
             blocked = self.create_sinkhole_response(query_msg).to_wire()
-            self._queue_log(norm_ip, domain, qtype, "block_static", "Emergency Kill-Switch", "Emergency Lock")
-            return blocked, "block_static", "Emergency Kill-Switch"
+            self._queue_log(norm_ip, domain, qtype, "block_static", "Emergency DNS Lock", "Emergency DNS Lock")
+            return blocked, "block_static", "Emergency DNS Lock"
 
         # 0. FAST-PATH BYPASS: Global protection pause flag
         prot_enabled, ai_enabled = self._get_fast_flags(now=now)

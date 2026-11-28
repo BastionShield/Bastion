@@ -4,7 +4,7 @@
 * [Client Inspector](Client-Inspector)
 * [Filtering and Blocklists](Filtering-and-Blocklists)
 * [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets)
-* [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch)
+* [Schedules, Overrides, and Emergency DNS Lock](Schedules-Overrides-and-Emergency-DNS-Lock)
 * [Upstream DNS and Network](Upstream-DNS-and-Network)
 * [Threat Visibility and Integrations](Threat-Visibility-and-Integrations)
 * [Users, Security, and Deployment Hardening](Users-Security-and-Deployment-Hardening)

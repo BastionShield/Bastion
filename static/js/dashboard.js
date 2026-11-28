@@ -136,11 +136,40 @@ function setDashboardKpiPositionClasses(workspace, position) {
   workspace.classList.toggle("dashboard-kpi-top", normalized === "top");
   workspace.classList.toggle("dashboard-kpi-bottom", normalized === "bottom");
   syncDashboardKpiCardWidth(workspace);
+  syncDashboardPrioritySectionsPlacement(workspace);
 }
 
 function displayedDashboardKpiPosition(workspace) {
   const position = normalizeDashboardKpiPosition(workspace?.dataset.kpiPosition || currentUser?.dashboard_kpi_position);
   return window.matchMedia("(max-width: 900px)").matches && (position === "left" || position === "right") ? "top" : position;
+}
+
+function syncDashboardPrioritySectionsPlacement(workspace = byId("dashboardKpiWorkspace")) {
+  const overrides = byId("activeOverridesSection");
+  const alerts = byId("anomalyAlertsSection");
+  const overview = byId("v-overview");
+  const rail = workspace?.querySelector("#dashboardKpiRail");
+  if (!overrides || !overview || !workspace || !rail) return;
+
+  workspace.classList.toggle("dashboard-has-active-overrides", !overrides.hidden && !overrides.classList.contains("hidden") && overrides.style.display !== "none");
+  workspace.classList.toggle("dashboard-has-intelligence-alerts", Boolean(alerts && !alerts.hidden && !alerts.classList.contains("hidden") && alerts.style.display !== "none"));
+  const position = normalizeDashboardKpiPosition(workspace.dataset.kpiPosition || currentUser?.dashboard_kpi_position);
+  if (position === "top") {
+    if (overrides.parentElement !== workspace || overrides.previousElementSibling !== rail) {
+      workspace.insertBefore(overrides, rail.nextSibling);
+    }
+    if (alerts && (alerts.parentElement !== workspace || alerts.previousElementSibling !== overrides)) {
+      workspace.insertBefore(alerts, overrides.nextSibling);
+    }
+  } else {
+    if (alerts && (alerts.parentElement !== overview || alerts.nextElementSibling !== workspace)) {
+      overview.insertBefore(alerts, workspace);
+    }
+    const nextSection = alerts || workspace;
+    if (overrides.parentElement !== overview || overrides.nextElementSibling !== nextSection) {
+      overview.insertBefore(overrides, nextSection);
+    }
+  }
 }
 
 function ensureDashboardKpiPositionModal(workspace) {
@@ -808,23 +837,10 @@ function ensureDashboardSectionReorder() {
   const content = byId("dashboardChartContent");
   const trafficCard = byId("tw")?.closest(".card");
   if (!content || !trafficCard) return;
-  let trafficGroup = byId("dashboardTrafficSectionGroup");
-  if (!trafficGroup) {
-    trafficGroup = document.createElement("div");
-    trafficGroup.id = "dashboardTrafficSectionGroup";
-    trafficGroup.className = "dashboard-traffic-section-group";
-  }
-  if (trafficCard.parentElement !== trafficGroup) {
-    const parent = trafficCard.parentElement;
-    if (!trafficGroup.parentElement && parent) parent.insertBefore(trafficGroup, trafficCard);
-    trafficGroup.appendChild(trafficCard);
-  }
-  const overrides = byId("activeOverridesSection");
-  if (overrides && overrides.parentElement !== trafficGroup) trafficGroup.insertBefore(overrides, trafficCard);
   const elements = {
     actions: byId("chartA")?.closest(".card"),
     clients: byId("chartC")?.closest(".card"),
-    traffic: trafficGroup
+    traffic: trafficCard
   };
   if (Object.values(elements).some(card => !card)) return;
 
@@ -859,11 +875,6 @@ function ensureDashboardSectionReorder() {
   const getCard = target => target?.closest("[data-dashboard-section-key]");
   const orderFromDom = () => [...stack.children].map(card => card.dataset.dashboardSectionKey).filter(key => DASHBOARD_SECTION_DEFAULT_ORDER.includes(key));
   const saveOrder = () => {
-    const overrides = byId("activeOverridesSection");
-    const trafficCard = elements.traffic?.querySelector("#tw")?.closest(".card");
-    if (overrides && trafficCard && (overrides.parentElement !== elements.traffic || overrides.nextElementSibling !== trafficCard)) {
-      elements.traffic.insertBefore(overrides, trafficCard);
-    }
     const order = orderFromDom();
     if (currentUser) currentUser.dashboard_section_order = order;
     const workspace = byId("dashboardKpiWorkspace"), stats = byId("queryActionStats");
@@ -984,12 +995,6 @@ function applyDashboardSectionOrder(stack, order) {
   const normalized = normalizedDashboardSectionOrder(order);
   const cards = new Map([...stack.children].filter(card => card.dataset.dashboardSectionKey).map(card => [card.dataset.dashboardSectionKey, card]));
   normalized.forEach(key => { const card = cards.get(key); if (card) stack.appendChild(card); });
-  const trafficGroup = cards.get("traffic");
-  const trafficCard = trafficGroup?.querySelector("#tw")?.closest(".card");
-  const overrides = byId("activeOverridesSection");
-  if (trafficGroup && trafficCard && overrides && (overrides.parentElement !== trafficGroup || overrides.nextElementSibling !== trafficCard)) {
-    trafficGroup.insertBefore(overrides, trafficCard);
-  }
 }
 
 function history24PreferenceKey(graph = "") {
@@ -1103,7 +1108,7 @@ function ensureDashboardKpiWorkspace(overview, topControls) {
   }
 
   for (const child of [...overview.children]) {
-    if (child === workspace || child.id === "anomalyAlertsSection" || child === topControls) continue;
+    if (child === workspace || child.id === "anomalyAlertsSection" || child.id === "activeOverridesSection" || child === topControls) continue;
     content.appendChild(child);
   }
   const alertSection = byId("anomalyAlertsSection");
@@ -1113,6 +1118,7 @@ function ensureDashboardKpiWorkspace(overview, topControls) {
   const stats = byId("queryActionStats");
   if (stats && stats.parentElement !== cards) cards.appendChild(stats);
   if (stats) applyDashboardKpiUserPreferences(workspace, rail, stats);
+  syncDashboardPrioritySectionsPlacement(workspace);
 }
 
 function ensure24HourCanvas(card, id, label) {
@@ -2660,6 +2666,7 @@ function renderActiveOverrides(overridesList = null) {
       dashList.innerHTML = buildOverrideBadgesHtml(uniqueValid, nowServerSec);
     }
   }
+  syncDashboardPrioritySectionsPlacement();
 
   const polList = byId("polActiveOverridesList") || byId("polOverridesList");
   const polCount = byId("polOverridesCount");
@@ -2896,6 +2903,7 @@ function renderAnomalyAlerts(anomaliesList = null) {
     wrap.style.display = "none";
     listEl.innerHTML = "";
     if (countEl) countEl.textContent = "0 active alerts";
+    syncDashboardPrioritySectionsPlacement();
     return;
   }
 
@@ -2946,6 +2954,7 @@ function renderAnomalyAlerts(anomaliesList = null) {
   if (listEl.innerHTML !== nextHtml) {
     listEl.innerHTML = nextHtml;
   }
+  syncDashboardPrioritySectionsPlacement();
 }
 
 async function dismissAnomalyById(aid) {
@@ -3065,14 +3074,7 @@ on(qwPop, "click", async e => {
 /* ---- Compact Top Client Strip & Rankings ---- */
 
 function ensureTopClientUI() {
-  const trafficCard = byId("tw")?.closest(".card");
-  if (trafficCard?.parentElement) {
-    const parent = trafficCard.parentElement;
-    byId("topClientsStrip")?.remove();
-    // Keep active overrides immediately before Live Traffic.
-    const overrides = byId("activeOverridesSection");
-    if (overrides?.parentElement === parent) parent.insertBefore(overrides, trafficCard);
-  }
+  byId("topClientsStrip")?.remove();
 
   if (!topClientRankingModal) {
     topClientRankingModal = document.createElement("div");

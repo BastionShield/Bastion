@@ -1026,8 +1026,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 labels = {
                     "/api/settings": "Settings updated", "/api/dns-settings": "DNS settings updated",
                     "/api/experimental": "Experimental settings updated", "/api/protection": "Protection state changed",
-                    "/api/status": "Protection state changed", "/api/emergency/enable": "Emergency kill-switch enabled",
-                    "/api/emergency/disable": "Emergency kill-switch disabled", "/api/blocklists": "Blocklist configuration changed",
+                    "/api/status": "Protection state changed", "/api/emergency/enable": "Emergency DNS Lock enabled",
+                    "/api/emergency/disable": "Emergency DNS Lock disabled", "/api/blocklists": "Blocklist configuration changed",
                     "/api/shield": "Blocklist configuration changed", "/api/whitelist": "Domain rule changed",
                     "/api/custom-rules": "Domain rule changed", "/api/enterprise/config": "Security policy updated",
                     "/api/enterprise/subnets": "Subnet policy updated", "/api/dns-cache/flush": "DNS cache flushed",
@@ -3231,7 +3231,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
     def handle_emergency_lock_enable(self):
         policy_engine = self._get_emergency_policy_engine()
         if policy_engine is None:
-            return self._send_json({"status": "error", "message": "Emergency DNS lock is unavailable"}, 503)
+            return self._send_json({"status": "error", "message": "Emergency DNS Lock is unavailable"}, 503)
         status = policy_engine.enable_emergency_lock()
         status["status"] = "success"
         self._send_json(status)
@@ -3239,7 +3239,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
     def handle_emergency_lock_disable(self):
         policy_engine = self._get_emergency_policy_engine()
         if policy_engine is None:
-            return self._send_json({"status": "error", "message": "Emergency DNS lock is unavailable"}, 503)
+            return self._send_json({"status": "error", "message": "Emergency DNS Lock is unavailable"}, 503)
         status = policy_engine.disable_emergency_lock()
         status["status"] = "success"
         self._send_json(status)

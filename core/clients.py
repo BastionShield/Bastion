@@ -1169,7 +1169,7 @@ class ClientManager:
         logger.info("Updated Client '%s' blocked services (async) -> %s", primary_key, sorted(cur_set))
         return True, res
 
-    # ---- Group Service & Kill-Switch Policy Methods ----
+    # ---- Group Service & DNS Lock Policy Methods ----
     def set_group_killswitch(self, group_id, enabled):
         with self._lock:
             gid = self.resolve_group_id_locked(group_id)
@@ -1192,7 +1192,7 @@ class ClientManager:
             self._rebuild_compiled_policies_locked()
             gname = self.groups_by_id[gid]["name"]
 
-        logger.info("Group '%s' (id=%d) Block All Access Kill-Switch -> %s", gname, gid, "ON" if en_int else "OFF")
+        logger.info("Group '%s' (id=%d) Block All Access DNS Lock -> %s", gname, gid, "ON" if en_int else "OFF")
         return True, self.groups_by_id[gid]
 
     def update_group_services(self, group_id, service_id=None, blocked=None, blocked_service_ids=None):

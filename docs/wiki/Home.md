@@ -19,7 +19,7 @@ Bastion is a DNS policy point, not a general firewall. It cannot force clients t
 | [Client Inspector](Client-Inspector.md) | Device identity, service controls, DNS-only client blocking, and traffic actions |
 | [Filtering and Blocklists](Filtering-and-Blocklists.md) | Shield feeds, automatic checks, syncing, custom allow/block rules |
 | [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md) | Per-device and group policies, CIDR posture, actual evaluation precedence |
-| [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md) | Recurring service rules, temporary overrides, emergency lock behavior |
+| [Schedules, Overrides, and Emergency DNS Lock](Schedules-Overrides-and-Emergency-DNS-Lock.md) | Recurring service rules, temporary overrides, Emergency DNS Lock behavior |
 | [Upstream DNS and Network](Upstream-DNS-and-Network.md) | UDP/TCP/DoT/DoH, cache, listener scope, DNSSEC behavior |
 | [Threat Visibility and Integrations](Threat-Visibility-and-Integrations.md) | Tunneling heuristics, webhook/Syslog payloads, optional Gemini data flows |
 | [Users, Security, and Deployment Hardening](Users-Security-and-Deployment-Hardening.md) | Roles, dashboard exposure, reverse proxy, practical DNS limits |

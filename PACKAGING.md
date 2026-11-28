@@ -32,7 +32,7 @@ Frontend code is served from Bastion’s local `static/` trees. The dashboard do
 
 The dashboard also requests Google-hosted favicons for domains shown in dashboard and policy views (`www.google.com/s2/favicons?domain=...`). This sends the displayed domain name to Google and depends on an external service. It is an external data flow, even though it is not a JavaScript or CSS dependency; disclose it in privacy documentation and review whether it should remain enabled for a public release.
 
-See [DNS_SECURITY.md](DNS_SECURITY.md) for the listener boundary, DNS bypass limits, upstream/DNSSEC behavior, Kill-Switch scope, and external data flows.
+See [DNS_SECURITY.md](DNS_SECURITY.md) for the listener boundary, DNS bypass limits, upstream/DNSSEC behavior, DNS Lock scope, and external data flows.
 
 ## License and vulnerability checks
 

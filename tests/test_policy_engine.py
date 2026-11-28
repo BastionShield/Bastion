@@ -75,7 +75,7 @@ class PolicyPrecedenceTests(unittest.TestCase):
         self.engine.client_manager.match_blocked_service.return_value = ("YouTube", "Group")
         self.engine.blocklist_manager.get_block_source.return_value = "feed"
         decision = self.evaluate()
-        self.assertEqual(decision[2], "Kill-Switch")
+        self.assertEqual(decision[2], "DNS Lock")
         self.engine.client_manager.match_blocked_service.assert_not_called()
 
     def test_service_block_precedes_shield_block(self):

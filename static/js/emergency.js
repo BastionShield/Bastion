@@ -1,4 +1,4 @@
-/* Emergency global DNS lock controls. */
+/* Emergency DNS Lock controls. */
 let emergencyLockState = {active: false, expires_at: null, triggered_at: null};
 let emergencyLockClockOffset = 0;
 
@@ -21,7 +21,7 @@ function renderEmergencyLockState() {
   if (button) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
-    button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><span>Kill-Switch</span>`;
+    button.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 18h14"/><path d="M3 22h18"/><path d="M12 2v2"/><path d="m4.93 4.93 1.42 1.42"/><path d="m19.07 4.93-1.42 1.42"/><path d="M2 13h2"/><path d="M20 13h2"/></svg><span class="emergency-button-copy"><span class="emergency-label">EMERGENCY</span><span class="emergency-button-title">DNS Lock</span></span>`;
   }
   const banner = byId("emergencyLockBanner");
   if (banner) {
@@ -52,7 +52,7 @@ function mountEmergencyLockControls() {
 
   const control = document.createElement("div");
   control.className = "emergency-control-wrap";
-  control.innerHTML = `<button type="button" id="emergencyKillButton" class="btn-emergency-kill" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><span>Kill-Switch</span></button>`;
+  control.innerHTML = `<button type="button" id="emergencyKillButton" class="btn-emergency-kill" aria-label="Emergency DNS Lock" title="Emergency DNS Lock" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 18h14"/><path d="M3 22h18"/><path d="M12 2v2"/><path d="m4.93 4.93 1.42 1.42"/><path d="m19.07 4.93-1.42 1.42"/><path d="M2 13h2"/><path d="M20 13h2"/></svg><span class="emergency-button-copy"><span class="emergency-label">EMERGENCY</span><span class="emergency-button-title">DNS Lock</span></span></button>`;
   collapseButton.insertAdjacentElement("afterend", control);
 
   const banner = document.createElement("div");
@@ -61,7 +61,7 @@ function mountEmergencyLockControls() {
   banner.setAttribute("role", "status");
   banner.setAttribute("aria-live", "polite");
   banner.hidden = true;
-  banner.innerHTML = `<span class="emergency-banner-icon" aria-hidden="true">🔴</span><strong>KILL-SWITCH ACTIVE</strong><span class="emergency-banner-timer-wrap">(Auto-expires in <b class="mono" id="emergencyLockBannerTimer" aria-live="off">15:00</b>)</span><span class="emergency-banner-note">• Note: Secondary DNS fallback may bypass this</span><span class="emergency-banner-separator" aria-hidden="true">•</span><button type="button" class="emergency-disable-button" id="emergencyLockDisableButton">Disable Now</button>`;
+  banner.innerHTML = `<span class="emergency-banner-icon" aria-hidden="true">🔴</span><strong>EMERGENCY DNS LOCK ACTIVE</strong><span class="emergency-banner-timer-wrap">(Auto-expires in <b class="mono" id="emergencyLockBannerTimer" aria-live="off">15:00</b>)</span><span class="emergency-banner-note">• Note: Secondary DNS fallback may bypass this</span><span class="emergency-banner-separator" aria-hidden="true">•</span><button type="button" class="emergency-disable-button" id="emergencyLockDisableButton">Disable Now</button>`;
   document.body.appendChild(banner);
 
   const modal = document.createElement("div");
@@ -69,13 +69,13 @@ function mountEmergencyLockControls() {
   modal.className = "emergency-lock-modal";
   modal.hidden = true;
   modal.innerHTML = `<div class="emergency-lock-dialog" role="dialog" aria-modal="true" aria-labelledby="emergencyLockTitle" aria-describedby="emergencyLockDescription">
-    <h2 id="emergencyLockTitle"><span aria-hidden="true">⚠️</span> Emergency Kill-Switch</h2>
+    <h2 id="emergencyLockTitle"><span aria-hidden="true">⚠️</span> Emergency DNS Lock</h2>
     <div class="emergency-lock-dialog-copy" id="emergencyLockDescription">
       <p>This will immediately block external DNS resolution across <strong>all devices connected to Bastion</strong>. Local management access to the Bastion dashboard will remain active.</p>
-      <p>This kill-switch will automatically expire and lift in <strong>15 minutes</strong>, or you can manually disable it at any time.</p>
+      <p>This Emergency DNS Lock will automatically expire and lift in <strong>15 minutes</strong>, or you can manually disable it at any time.</p>
       <p class="emergency-network-notice"><span aria-hidden="true">ℹ️</span> <strong>Network Notice:</strong> If your router or devices have a secondary/fallback DNS configured, some operating systems may attempt to bypass this block. For full enforcement, ensure your router points exclusively to Bastion or uses gateway port-53 interception.</p>
     </div>
-    <div class="emergency-lock-actions"><button type="button" class="btn" id="emergencyLockCancel">Cancel</button><button type="button" class="btn-emergency-confirm" id="emergencyLockConfirm">Activate Emergency Lock (15m)</button></div>
+    <div class="emergency-lock-actions"><button type="button" class="btn" id="emergencyLockCancel">Cancel</button><button type="button" class="btn-emergency-confirm" id="emergencyLockConfirm">Activate DNS Lock (15m)</button></div>
   </div>`;
   document.body.appendChild(modal);
 
@@ -95,9 +95,9 @@ function mountEmergencyLockControls() {
       emergencyLockClockOffset = Number(state.server_time || Date.now() / 1000) - Date.now() / 1000;
       byId("emergencyLockModal").hidden = true;
       renderEmergencyLockState();
-      if (typeof toast === "function") toast("Emergency DNS lock active for 15 minutes");
+      if (typeof toast === "function") toast("Emergency DNS Lock active for 15 minutes");
     } catch (error) {
-      if (typeof toast === "function") toast(error.message || "Could not activate the emergency lock");
+      if (typeof toast === "function") toast(error.message || "Could not activate Emergency DNS Lock");
     } finally {
       button.disabled = false;
     }
@@ -110,9 +110,9 @@ function mountEmergencyLockControls() {
       emergencyLockState = {active: false, expires_at: null, triggered_at: null};
       emergencyLockClockOffset = Number(state.server_time || Date.now() / 1000) - Date.now() / 1000;
       renderEmergencyLockState();
-      if (typeof toast === "function") toast("Emergency DNS lock disabled");
+      if (typeof toast === "function") toast("Emergency DNS Lock disabled");
     } catch (error) {
-      if (typeof toast === "function") toast(error.message || "Could not disable the emergency lock");
+      if (typeof toast === "function") toast(error.message || "Could not disable Emergency DNS Lock");
     } finally {
       button.disabled = false;
     }

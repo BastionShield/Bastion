@@ -27,9 +27,9 @@ Router or gateway port-53 interception can redirect ordinary UDP/TCP DNS traffic
 - The DNSSEC setting adds the EDNS DNSSEC OK (DO) bit to upstream queries so signed records can be returned. Bastion does not perform local DNSSEC signature-chain validation; validation behavior depends on the selected upstream resolver.
 - If every configured upstream fails, queries can receive `SERVFAIL` (unless an applicable cached answer is available). DNS filtering cannot guarantee resolution when the upstream or network is unavailable.
 
-## Emergency Kill-Switch
+## Emergency DNS Lock
 
-The 15-minute Kill-Switch changes DNS answers for requests that reach Bastion's resolver. It does not block IP traffic, disable a device's alternate DNS path, or add firewall rules. The resolver preserves loopback queries, private/loopback reverse lookups, and the configured conditional-forwarding domain when enabled. The dashboard and its admin API use HTTP, not DNS, and remain reachable only while their network path and web server are available.
+The 15-minute Emergency DNS Lock changes DNS answers for requests that reach Bastion's resolver. It does not block IP traffic, disable a device's alternate DNS path, or add firewall rules. The resolver preserves loopback queries, private/loopback reverse lookups, and the configured conditional-forwarding domain when enabled. The dashboard and its admin API use HTTP, not DNS, and remain reachable only while their network path and web server are available.
 
 ## Data and external services
 

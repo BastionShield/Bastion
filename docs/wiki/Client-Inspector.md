@@ -75,7 +75,7 @@ The summary distinguishes blocks inherited through a group from client-level blo
 
 There is no per-device “allow this one service despite the group block” switch in this panel. To keep the service blocked for the rest of a group but allow it for one device, change the group design/policy so that the device is not inheriting that service rule, then manage the affected devices explicitly. A client-wide **Temp Bypass** is broader: it bypasses ordinary filtering for all of that client's DNS requests, not just one service.
 
-For the group-level service catalog and timing behavior, see [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md) and [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md).
+For the group-level service catalog and timing behavior, see [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md) and [Schedules, Overrides, and Emergency DNS Lock](Schedules-Overrides-and-Emergency-DNS-Lock.md).
 
 ## Client DNS Traffic
 

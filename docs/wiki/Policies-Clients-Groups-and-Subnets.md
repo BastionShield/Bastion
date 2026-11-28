@@ -14,7 +14,7 @@ For an individual device, open **Clients & Groups → [device] → Blocked Servi
 
 A group-inherited block is clearly labeled. Enabling that service from Client Inspector removes the block from the group policy and affects every member of that group; confirm the group-wide action only when intended. If the client has a separate direct block, that direct rule may continue blocking the service. Client Inspector does not offer a per-device allow exception to a group-inherited service rule. A client-wide **Temp Bypass** is broader and bypasses ordinary filtering for all DNS requests from that client.
 
-Service rules can be permanent, one-shot timers, or recurring schedules. See [Schedules, Overrides, and Kill-Switch](Schedules-Overrides-and-Kill-Switch.md). To block all DNS for only one client, use **Client Policy Override → Block All Access** in Client Inspector; this is still DNS enforcement, not a network firewall or device disconnect. See [Client Inspector](Client-Inspector.md#block-one-devices-dns-completely).
+Service rules can be permanent, one-shot timers, or recurring schedules. See [Schedules, Overrides, and Emergency DNS Lock](Schedules-Overrides-and-Emergency-DNS-Lock.md). To block all DNS for only one client, use **Client Policy Override → Block All Access** in Client Inspector; this is still DNS enforcement, not a network firewall or device disconnect. See [Client Inspector](Client-Inspector.md#block-one-devices-dns-completely).
 
 ## CIDR subnet policies
 
@@ -45,14 +45,14 @@ This is the order in the current request path. The emergency global lock and sou
 | Order | Rule / gate | Result or note |
 |---:|---|---|
 | 0 | Inbound perimeter source check | A source outside the configured source networks is dropped before domain policy. |
-| 1 | Emergency global Kill-Switch | Sinkholes DNS except local-management exemptions such as loopback, private reverse lookups, and configured conditional local-domain queries. |
+| 1 | Emergency DNS Lock | Sinkholes DNS except local-management exemptions such as loopback, private reverse lookups, and configured conditional local-domain queries. |
 | 2 | Protection paused | Forwards upstream; bypasses ordinary filtering. The emergency global lock still applies. |
 | 3 | Per-client QPS limit | Returns DNS `REFUSED` if the configured nonzero per-client limit is exceeded. |
 | 4 | Emergency auto-quarantine | Sinkholes the client. |
 | 5 | Active temporary client/group bypass | Forwards the query. |
-| 6 | Explicit custom Allow rule | Forwards; code comment states it overrides later kill-switch, tunneling guard, and subnet policy checks. Emergency global lock, protection state, rate limit, and auto-quarantine already ran. |
+| 6 | Explicit custom Allow rule | Forwards; code comment states it overrides later DNS Lock, tunneling guard, and subnet policy checks. Emergency DNS Lock, protection state, rate limit, and auto-quarantine already ran. |
 | 7 | DNS tunneling heuristic | A match is sinkholed; with auto-isolation enabled it also creates a 60-minute client block-all override. |
-| 8 | Active block-all override / group Kill-Switch | Sinkholes the client. |
+| 8 | Active block-all override / group DNS Lock | Sinkholes the client. |
 | 9 | Most-specific subnet posture | Bypass forwards; telemetry controls may block; audit-only changes later block results to forward/audit. |
 | 10 | Custom Block rules | Sinkhole unless the subnet is audit-only. |
 | 11 | Per-client blocked service, then group blocked service | Client rule is checked first; group rule is checked if no client match/exemption applies. |
