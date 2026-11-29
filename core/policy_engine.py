@@ -1419,6 +1419,44 @@ class PolicyEngine:
         logger.info("Revoked policy override #%d", bid)
         return True, self.get_active_bypasses()
 
+    def purge_client_overrides(self, client_ips, client_keys):
+        """Remove client-scoped overrides for identities being purged."""
+        ips = {normalize_ip(ip) for ip in (client_ips or []) if normalize_ip(ip)}
+        keys = {str(key).strip().lower() for key in (client_keys or []) if str(key).strip()}
+        removed_ids = []
+        with self.bypass_lock:
+            kept = []
+            for entry in self.active_bypasses:
+                entry_ips = {normalize_ip(ip) for ip in (entry.get("client_ips") or []) if normalize_ip(ip)}
+                client_ip = normalize_ip(entry.get("client_ip") or "")
+                canonical = str(entry.get("canonical_key") or "").strip().lower()
+                matches = entry.get("group_id") is None and (
+                    bool(ips & (entry_ips | ({client_ip} if client_ip else set()))) or canonical in keys
+                )
+                if matches:
+                    removed_ids.append(int(entry.get("id") or 0))
+                else:
+                    kept.append(entry)
+            self.active_bypasses = kept
+
+        def _db_delete_client_overrides():
+            with closing(self._get_shield_conn()) as sconn:
+                with sconn:
+                    ensure_temporary_bypasses_schema(sconn)
+                    if removed_ids:
+                        marks = ",".join("?" for _ in removed_ids)
+                        sconn.execute(f"DELETE FROM temporary_bypasses WHERE id IN ({marks})", tuple(removed_ids))
+                    if ips:
+                        marks = ",".join("?" for _ in ips)
+                        sconn.execute(
+                            f"DELETE FROM temporary_bypasses WHERE group_id IS NULL AND client_ip IN ({marks})",
+                            tuple(sorted(ips)),
+                        )
+
+        self._enqueue_bypass_db_op(_db_delete_client_overrides)
+        self.evaluate_policy_schedules()
+        return len(removed_ids)
+
     def cleanup_expired_bypasses(self):
         now = time.time()
         expired_entries = []

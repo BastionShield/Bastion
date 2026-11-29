@@ -773,6 +773,49 @@ class DeviceFingerprintManager:
             nip = normalize_ip(s)
             return self._profiles_by_ip.get(nip) or self._profiles_by_key.get(s.lower())
 
+    def purge_client_profiles(self, client_keys, client_ips):
+        """Forget saved device labels/types for purged client identities."""
+        keys = {str(k).strip().lower() for k in (client_keys or []) if str(k).strip()}
+        ips = {normalize_ip(ip) for ip in (client_ips or []) if normalize_ip(ip)}
+        if not keys and not ips:
+            return 0
+        clauses, params = [], []
+        if keys:
+            marks = ",".join("?" for _ in keys)
+            clauses.extend((f"LOWER(client_key) IN ({marks})", f"LOWER(COALESCE(detected_mac, '')) IN ({marks})"))
+            params.extend(sorted(keys))
+            params.extend(sorted(keys))
+        if ips:
+            marks = ",".join("?" for _ in ips)
+            clauses.append(f"client_ip IN ({marks})")
+            params.extend(sorted(ips))
+        with closing(self._get_shield_conn()) as sconn:
+            with sconn:
+                ensure_client_profiles_schema(sconn)
+                deleted = sconn.execute(
+                    f"DELETE FROM client_profiles WHERE {' OR '.join(clauses)}", tuple(params)
+                ).rowcount
+                rows = sconn.execute(
+                    "SELECT client_key, client_ip, selected_device_type, custom_device_label, "
+                    "detected_mac, mac_vendor, dns_suggestions, updated_at FROM client_profiles"
+                ).fetchall()
+        with self._lock:
+            self._profiles_by_key.clear()
+            self._profiles_by_ip.clear()
+            for row in rows:
+                record = dict(row)
+                try:
+                    record["dns_suggestions"] = json.loads(record.get("dns_suggestions") or "[]")
+                except Exception:
+                    record["dns_suggestions"] = []
+                key = str(record.get("client_key") or "").strip().lower()
+                ip = normalize_ip(record.get("client_ip") or "")
+                if key:
+                    self._profiles_by_key[key] = record
+                if ip:
+                    self._profiles_by_ip[ip] = record
+        return max(0, int(deleted or 0))
+
     # Lowercase alias so both `get_Saved_profile_fast` and `get_saved_profile_fast` work
     get_saved_profile_fast = get_Saved_profile_fast
 

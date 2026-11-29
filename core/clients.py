@@ -20,6 +20,8 @@ from core.guards import normalize_group_ids
 
 logger = logging.getLogger("BastionClients")
 
+CLIENT_DORMANT_AFTER_SECONDS = 7 * 24 * 60 * 60
+
 MAC_RE = re.compile(r"([0-9a-fA-F]{1,2}(?:[:-][0-9a-fA-F]{1,2}){5})")
 ARP_MACOS_RE = re.compile(r"\((\d{1,3}(?:\.\d{1,3}){3})\)\s+at\s+([0-9a-fA-F:]{11,17})")
 IP_NEIGH_ALL_RE = re.compile(
@@ -530,7 +532,8 @@ class ClientManager:
             hist_rows = conn.execute(
                 "SELECT client_ip, MIN(timestamp) AS first_ts, MAX(timestamp) AS last_ts "
                 "FROM query_history WHERE client_ip IS NOT NULL AND client_ip != '' "
-                "GROUP BY client_ip"
+                "AND timestamp IS NOT NULL AND timestamp >= ? GROUP BY client_ip",
+                (now - CLIENT_DORMANT_AFTER_SECONDS,)
             ).fetchall()
 
         cs_rows_shield = []
@@ -1853,6 +1856,74 @@ class ClientManager:
                 out.append(d)
             out.sort(key=lambda x: float(x.get("last_seen") or 0), reverse=True)
             return out
+
+    def purge_dormant_clients(self, cutoff_ts=None):
+        """Permanently remove profiles dormant for more than seven days."""
+        cutoff = float(cutoff_ts) if cutoff_ts is not None else time.time() - CLIENT_DORMANT_AFTER_SECONDS
+        with self._lock:
+            candidates = [
+                (mac, dict(rec), set(self.ips_by_mac.get(mac) or []))
+                for mac, rec in self.by_mac.items()
+                if float(rec.get("last_seen") or 0) < cutoff
+            ]
+            if not candidates:
+                return {"count": 0, "client_keys": [], "client_ips": []}
+
+            macs = {mac for mac, _, _ in candidates}
+            ips = set()
+            keys = set()
+            for mac, rec, rec_ips in candidates:
+                last_ip = normalize_ip(rec.get("last_ip") or "")
+                ips.update(ip for ip in rec_ips if ip)
+                if last_ip:
+                    ips.add(last_ip)
+                keys.add(str(mac).strip().lower())
+                canonical = canonical_client_key(self._compute_display_name(rec), last_ip or mac)
+                if canonical:
+                    keys.add(canonical.lower())
+                for ip in rec_ips | ({last_ip} if last_ip else set()):
+                    keys.update((ip.lower(), f"ip:{ip}".lower()))
+
+            key_list = sorted(keys)
+            ip_list = sorted(ips)
+            mac_list = sorted(macs)
+            key_marks = ",".join("?" for _ in key_list)
+            mac_marks = ",".join("?" for _ in mac_list)
+
+            # Keep the client record and its group membership removal in one transaction.
+            with closing(self._get_conn()) as conn:
+                with conn:
+                    conn.execute(f"DELETE FROM clients WHERE mac_address IN ({mac_marks})", tuple(mac_list))
+                    conn.execute(f"DELETE FROM client_group_members WHERE mac_address IN ({mac_marks})", tuple(mac_list))
+                    conn.execute("CREATE TABLE IF NOT EXISTS client_blocked_services (client_key TEXT NOT NULL, service_id TEXT NOT NULL, PRIMARY KEY (client_key, service_id))")
+                    conn.execute(f"DELETE FROM client_blocked_services WHERE LOWER(client_key) IN ({key_marks})", tuple(key_list))
+
+            with closing(self._get_shield_conn()) as sconn:
+                with sconn:
+                    sconn.execute("CREATE TABLE IF NOT EXISTS client_blocked_services (client_key TEXT NOT NULL, service_id TEXT NOT NULL, PRIMARY KEY (client_key, service_id))")
+                    sconn.execute(f"DELETE FROM client_blocked_services WHERE LOWER(client_key) IN ({key_marks})", tuple(key_list))
+                    tables = {str(row[0]).lower() for row in sconn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                    if "timed_service_policies" in tables:
+                        sconn.execute(f"DELETE FROM timed_service_policies WHERE scope_type='client' AND LOWER(scope_id) IN ({key_marks})", tuple(key_list))
+
+            # Remove cached resolver identities only after the persistent records are gone.
+            for mac, _, rec_ips in candidates:
+                self.by_mac.pop(mac, None)
+                self.member_groups.pop(mac, None)
+                self.ips_by_mac.pop(mac, None)
+                for ip in rec_ips:
+                    if self.by_ip.get(ip) == mac:
+                        self.by_ip.pop(ip, None)
+                    self.compiled_client_policies.pop(ip, None)
+                self.compiled_client_policies.pop(mac, None)
+            self._pending_ips.difference_update(ips)
+            for key in keys:
+                self.client_blocked_services.pop(key, None)
+                self.timed_client_service_overrides.pop(key, None)
+            self._rebuild_compiled_client_policies_locked()
+
+        logger.info("Purged %d dormant client profile(s)", len(candidates))
+        return {"count": len(candidates), "client_keys": key_list, "client_ips": ip_list}
 
     def get_ip_client_map(self, active_window_sec=900.0):
         now = time.time()

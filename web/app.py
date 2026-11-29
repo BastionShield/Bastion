@@ -2260,6 +2260,31 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 "client_map": enriched_map
             })
 
+        if action == "purge_dormant":
+            purged = cm.purge_dormant_clients()
+            app = self._app()
+            resolver = getattr(app, "resolver", None) if app else None
+            policy_engine = getattr(resolver, "policy_engine", None) if resolver else None
+            if policy_engine:
+                purged["overrides_removed"] = policy_engine.purge_client_overrides(
+                    purged.get("client_ips", []), purged.get("client_keys", [])
+                )
+            fingerprint = self._get_device_fingerprint_manager()
+            if fingerprint:
+                purged["device_profiles_removed"] = fingerprint.purge_client_profiles(
+                    purged.get("client_keys", []), purged.get("client_ips", [])
+                )
+            all_c = [self._enrich_client_dict_with_subnet(c) for c in cm.get_all_clients(active_window_sec=900.0)]
+            raw_map = cm.get_ip_client_map(active_window_sec=900.0)
+            enriched_map = {ip: self._enrich_client_dict_with_subnet(dict(info)) for ip, info in raw_map.items()}
+            return self._send_json({
+                "status": "success",
+                "purged_count": int(purged.get("count") or 0),
+                "clients": all_c,
+                "groups": cm.get_all_groups(),
+                "client_map": enriched_map,
+            })
+
         if action == "set_groups":
             ok, res = cm.set_client_groups(ident, d.get("group_ids") if "group_ids" in d else [])
             if not ok:

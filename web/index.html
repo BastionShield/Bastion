@@ -190,7 +190,7 @@
       </button>
     </div>
   </header>
-  <p class="tab-description-header">Identify devices on your network, merge IPv4/IPv6 addresses into unified client profiles, and organize devices into groups to apply shared service blocks and filtering policies.</p>
+  <p class="tab-description-header">Identify devices on your network, merge IPv4/IPv6 addresses into unified client profiles, and organize devices into groups to apply shared service blocks and filtering policies. Devices with no DNS activity for more than 7 days move to Dormant Devices below; their profiles and policies are retained. After Bastion records new activity and this list refreshes, they return to the main grid.</p>
 
   <div class="card" style="margin-bottom:14px">
     <div class="grp-bar" id="grpBar"></div>
@@ -214,7 +214,28 @@
       <table id="tClients"></table>
     </div>
   </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Dormant Devices <small id="clDormantCount">0 devices</small><button class="btn dan-solid sm" id="purgeDormantBtn" disabled>Purge All Dormant (0)</button></h2>
+    <div class="tw" style="max-height:360px">
+      <table id="tDormantClients"></table>
+    </div>
+  </div>
 </section>
+
+<div class="modal-backdrop" id="dormantPurgeModal" role="dialog" aria-modal="true" aria-labelledby="dormantPurgeTitle" hidden>
+  <div class="modal-card">
+    <h3 id="dormantPurgeTitle">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span>Purge Dormant Devices?</span>
+    </h3>
+    <p>This will permanently purge <strong id="dormantPurgeCount">0</strong> dormant client profiles, including their saved names, group memberships, device labels, per-client service policies, and client-specific overrides. DNS query history is retained. If a purged device is seen again, Bastion creates a new profile. This action cannot be undone.</p>
+    <div class="modal-actions">
+      <button class="btn" id="purgeDormantCancelBtn">Cancel</button>
+      <button class="btn dan-solid" id="purgeDormantConfirmBtn">Purge Dormant Devices</button>
+    </div>
+  </div>
+</div>
 
 <!-- ALLOW / DENY -->
 <section class="view" id="v-rules">

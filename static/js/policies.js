@@ -12,6 +12,7 @@ let aiVerdicts = [];
 let expMounted = false;
 let expGeminiApiKeySet = false;
 let timedServicePolicies = [];
+const DORMANT_CLIENT_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 function getServiceTimePolicy(scopeType, scopeId, serviceId) {
   return (timedServicePolicies || []).find(x => x.scope_type === scopeType && String(x.scope_id).toLowerCase() === String(scopeId).toLowerCase() && x.service_id === serviceId) || null;
@@ -300,8 +301,10 @@ function renderClientsTable() {
   const q = (byId("clSearch")?.value || "").trim().toLowerCase();
   const fGrp = byId("clFilterGroup")?.value || clSelectedGroupFilter || "";
   const fState = byId("clFilterState")?.value || "";
+  const dormantCutoff = Date.now() / 1000 - DORMANT_CLIENT_AGE_SECONDS;
+  const isDormant = c => Number(c.last_seen || 0) < dormantCutoff;
 
-  const filtered = (clientsList || []).filter(c => {
+  const filterClients = list => list.filter(c => {
     if (fGrp) {
       const gids = Array.isArray(c.group_ids) ? c.group_ids.map(String) : (Array.isArray(c.groups) ? c.groups.map(g => String(g.id)) : ["1"]);
       if (!gids.includes(String(fGrp))) return false;
@@ -315,9 +318,19 @@ function renderClientsTable() {
     }
     return true;
   });
+  const recentClients = (clientsList || []).filter(c => !isDormant(c));
+  const dormantClients = (clientsList || []).filter(isDormant);
+  const filtered = filterClients(recentClients);
+  const dormantFiltered = filterClients(dormantClients);
 
   if (byId("clTotalCount")) {
-    byId("clTotalCount").textContent = `${fmt(filtered.length)} of ${fmt((clientsList || []).length)} device${(clientsList || []).length === 1 ? "" : "s"}`;
+    byId("clTotalCount").textContent = `${fmt(filtered.length)} recent · ${fmt(dormantFiltered.length)} dormant`;
+  }
+  if (byId("clDormantCount")) byId("clDormantCount").textContent = `${fmt(dormantFiltered.length)} device${dormantFiltered.length === 1 ? "" : "s"}`;
+  const purgeBtn = byId("purgeDormantBtn");
+  if (purgeBtn) {
+    purgeBtn.disabled = dormantClients.length === 0;
+    purgeBtn.textContent = `Purge All Dormant (${fmt(dormantClients.length)})`;
   }
 
   const colsClients = [
@@ -352,6 +365,16 @@ function renderClientsTable() {
   ];
 
   tbl(el, filtered, colsClients);
+  const dormantEl = byId("tDormantClients");
+  if (dormantEl) {
+    tbl(dormantEl, dormantFiltered, colsClients);
+    if (!dormantFiltered.length) {
+      const emptyCell = dormantEl.querySelector("td.empty");
+      if (emptyCell) emptyCell.textContent = dormantClients.length
+        ? "No dormant devices match the current filters."
+        : "No devices have been dormant for more than 7 days.";
+    }
+  }
 }
 
 async function loadClientsTab() {
@@ -513,7 +536,7 @@ on(byId("clFilterReset"), "click", () => {
   renderClientsTable();
 });
 
-on(byId("tClients"), "click", e => {
+const handleClientTableClick = e => {
   const inspectEl = e.target.closest("[data-inspect-client]");
   if (inspectEl && typeof openClientInspector === "function") {
     openClientInspector(inspectEl.dataset.inspectClient);
@@ -530,6 +553,40 @@ on(byId("tClients"), "click", e => {
     e.stopPropagation();
     unassignSingleGroup(rmBtn.dataset.unassignMac, rmBtn.dataset.unassignGid);
   }
+};
+on(byId("tClients"), "click", handleClientTableClick);
+on(byId("tDormantClients"), "click", handleClientTableClick);
+
+const dormantPurgeModal = byId("dormantPurgeModal");
+on(byId("purgeDormantBtn"), "click", () => {
+  const cutoff = Date.now() / 1000 - DORMANT_CLIENT_AGE_SECONDS;
+  const count = (clientsList || []).filter(c => Number(c.last_seen || 0) < cutoff).length;
+  if (!count || !dormantPurgeModal) return;
+  byId("dormantPurgeCount").textContent = String(count);
+  dormantPurgeModal.hidden = false;
+});
+on(byId("purgeDormantCancelBtn"), "click", () => { if (dormantPurgeModal) dormantPurgeModal.hidden = true; });
+on(dormantPurgeModal, "click", e => { if (e.target === dormantPurgeModal) dormantPurgeModal.hidden = true; });
+on(byId("purgeDormantConfirmBtn"), "click", async () => {
+  const btn = byId("purgeDormantConfirmBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const d = await api("/api/clients", {action: "purge_dormant"});
+    if (Array.isArray(d.clients)) clientsList = d.clients;
+    if (Array.isArray(d.groups) && d.groups.length) groupsList = d.groups;
+    if (d.client_map && typeof d.client_map === "object") clientMap = d.client_map;
+    if (dormantPurgeModal) dormantPurgeModal.hidden = true;
+    renderGroupsBar();
+    renderClientsTable();
+    toast(`Purged ${fmt(d.purged_count || 0)} dormant client profile${Number(d.purged_count) === 1 ? "" : "s"}; DNS query history was retained`);
+  } catch (err) {
+    toast(err.message || "Could not purge dormant clients");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+on(document, "keydown", e => {
+  if (e.key === "Escape" && dormantPurgeModal && !dormantPurgeModal.hidden) dormantPurgeModal.hidden = true;
 });
 
 on(byId("scanArpBtn"), "click", async () => {

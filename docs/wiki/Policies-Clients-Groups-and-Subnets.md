@@ -4,6 +4,8 @@
 
 Open **Clients & Groups**. Client discovery is based on DNS activity and local network information; names, MAC addresses, PTR records, and device-type suggestions may be unavailable or stale. Use **Scan ARP / PTR** for an immediate scan. Rename a client, assign it to groups, or open its Client Inspector to review traffic and device details. See [Client Inspector](Client-Inspector.md) for a step-by-step explanation of every inspector control.
 
+Clients with no DNS activity for more than seven days appear in the **Dormant Devices** list below the main client grid. Their profiles and policies remain available while dormant. To remove them, choose **Purge All Dormant**, review the confirmation dialog, and select **Purge Dormant Devices**. Purging removes saved client profiles, group memberships, device labels, per-client service policies, and client-specific overrides; DNS query history is retained. If a purged device sends DNS traffic again, Bastion creates a new client profile.
+
 The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against the client-level rules and applicable group rules. Removing a client from a custom group changes which group policies it inherits; it does not disconnect the device.
 
 ## Service policies
