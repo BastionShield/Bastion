@@ -1790,6 +1790,11 @@ class ClientManager:
             if not target_mac:
                 return False, "Client not found"
 
+            current_gids = {
+                int(gid) for gid in self.member_groups.get(target_mac, set())
+                if int(gid) in self.groups_by_id
+            }
+
             valid_gids = set()
             for raw_gid in (group_ids or []):
                 resolved = self.resolve_group_id_locked(raw_gid)
@@ -1798,6 +1803,18 @@ class ClientManager:
 
             if not valid_gids:
                 valid_gids = {self.all_group_id}
+
+            removed_gids = current_gids - valid_gids
+            for gid in removed_gids:
+                group = self.groups_by_id.get(gid) or {}
+                if bool(group.get("is_builtin") or gid == self.all_group_id):
+                    continue
+                members = sum(
+                    1 for mac, memberships in self.member_groups.items()
+                    if mac in self.by_mac and gid in memberships
+                )
+                if members <= 1:
+                    return False, f"Cannot remove the last client from group '{group.get('name', gid)}'. Add another client or delete the group."
 
             self.member_groups[target_mac] = set(valid_gids)
             rec = self.by_mac[target_mac]

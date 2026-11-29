@@ -2,13 +2,61 @@
 
 let blMounted = false;
 let blSources = [];
+let blGroups = [];
 let blPendingCount = 0;
 let blPendingFeedIds = new Set();
 let blEditingId = null;
+let blGroupEditingId = null;
+let blGroupDraftIds = [];
 let blPollTimer = null;
 let blAutoUpdatePollTimer = null;
 let blAutoUpdateAvailable = false;
 let blDemoSimulation = false;
+let blShieldUpdating = false;
+let blSyncStartPending = false;
+let blStatusLoading = true;
+
+function lockBlocklistMutations() {
+  const locked = blShieldUpdating || blSyncStartPending || blStatusLoading;
+  for (const id of ["syncShieldBtn", "forceRefreshShieldBtn"]) {
+    const control = byId(id);
+    if (control) control.disabled = locked;
+  }
+  for (const id of ["badd", "bn", "bu", "blAutoUpdateToggle", "blAutoUpdateInterval", "termClear", "blPendingSyncNowBtn"]) {
+    const control = byId(id);
+    if (control) control.disabled = locked || (id === "blAutoUpdateToggle" && (blDemoSimulation || !blAutoUpdateAvailable || blAutoUpdateSavePending))
+      || (id === "blAutoUpdateInterval" && (blDemoSimulation || !blAutoUpdateAvailable || blAutoUpdateSavePending || byId("blAutoUpdateToggle")?.getAttribute("aria-checked") !== "true"));
+  }
+  byId("tLists")?.querySelectorAll("button:not([data-bl-copy-url]), input[data-bl-group-choice], input[id^='blEditNameIn_']").forEach(control => {
+    control.disabled = locked || (control.hasAttribute("data-bl-toggle") && blFeedTogglePendingIds.has(Number(control.dataset.blToggle)));
+  });
+}
+let blAutoUpdateSavePending = false;
+const blFeedTogglePendingIds = new Set();
+
+function positionBlocklistGroupEditor() {
+  if (blGroupEditingId === null) return;
+  const table = byId("tLists");
+  const fid = Number(blGroupEditingId);
+  const editor = table?.querySelector(`[data-bl-target-editor="${fid}"]`);
+  const anchor = table?.querySelector(`[data-bl-edit-groups="${fid}"]`);
+  if (!editor || !anchor) return;
+
+  const rect = anchor.getBoundingClientRect();
+  const margin = 8;
+  const width = Math.min(280, Math.max(180, innerWidth - margin * 2));
+  editor.style.width = `${width}px`;
+  let left = Math.min(Math.max(margin, rect.left), innerWidth - width - margin);
+  let top = rect.bottom + 6;
+  const height = editor.getBoundingClientRect().height;
+  if (top + height > innerHeight - margin) top = rect.top - height - 6;
+  top = Math.min(Math.max(margin, top), innerHeight - height - margin);
+  editor.style.left = `${left}px`;
+  editor.style.top = `${top}px`;
+}
+
+window.addEventListener("scroll", positionBlocklistGroupEditor, true);
+window.addEventListener("resize", positionBlocklistGroupEditor);
 
 function getListsRootEl() {
   return byId("v-lists") || byId("view-lists") || document.querySelector('#v-rules [data-view-subpanel="blocklists"]');
@@ -69,12 +117,12 @@ function mountBlocklistsDom() {
 
     <div class="bl-summary">
       <div class="bl-stat">
-        <span>Active Shield Feeds</span>
+        <span>Feeds selected for next sync</span>
         <b class="mono" id="blActiveCount">0 / 0</b>
         <small id="blOriginSplitSub">0 enabled feeds</small>
       </div>
       <div class="bl-stat">
-        <span>Domains in Shield (\`shield.db\`)</span>
+        <span>Unique rules across target groups</span>
         <b class="mono" id="ruleTotal">0</b>
         <small>O(1) In-Memory Set Active</small>
       </div>
@@ -154,6 +202,14 @@ function mountBlocklistsDom() {
 
 function renderSyncButtonAndBanner(sh = {}) {
   const isUpdating = Boolean(sh.updating);
+  const wasUpdating = blShieldUpdating;
+  blShieldUpdating = isUpdating;
+  if (isUpdating && !wasUpdating) {
+    blEditingId = null;
+    blGroupEditingId = null;
+    blGroupDraftIds = [];
+    renderUnifiedFeedsTable();
+  }
   const syncBtn = byId("syncShieldBtn");
   const forceBtn = byId("forceRefreshShieldBtn");
   const syncLbl = byId("syncShieldLbl");
@@ -161,10 +217,10 @@ function renderSyncButtonAndBanner(sh = {}) {
   const pendingBanner = byId("blPendingNotice");
   const pendingTxt = byId("blPendingNoticeTxt");
 
-  if (forceBtn) forceBtn.disabled = isUpdating;
+  if (forceBtn) forceBtn.disabled = isUpdating || blSyncStartPending || blStatusLoading;
 
   if (syncBtn) {
-    syncBtn.disabled = isUpdating;
+    syncBtn.disabled = isUpdating || blSyncStartPending || blStatusLoading;
     syncBtn.classList.toggle("busy", isUpdating);
     if (syncIcon) syncIcon.style.display = isUpdating ? "none" : "inline-block";
 
@@ -236,6 +292,7 @@ function renderSyncButtonAndBanner(sh = {}) {
     dtEl.hidden = !detailStr;
     dtEl.textContent = detailStr;
   }
+  lockBlocklistMutations();
 
   if (byId("blLastSync") && sh.last_completed) {
     byId("blLastSync").textContent = ago(sh.last_completed);
@@ -282,14 +339,14 @@ function renderUnifiedFeedsTable() {
   }
 
   if (!feeds.length) {
-    el.innerHTML = `<tbody><tr><td class="empty" colspan="6">No blocklist feeds configured yet. Add a feed URL above to get started.</td></tr></tbody>`;
+    el.innerHTML = `<tbody><tr><td class="empty" colspan="7">No blocklist feeds configured yet. Add a feed URL above to get started.</td></tr></tbody>`;
     return;
   }
 
   const colsUnified = [
     ["Enabled", r => {
       const isEn = Boolean(r.enabled);
-      return `<button type="button" class="tg" data-bl-toggle="${r.id}" role="switch" aria-checked="${isEn ? "true" : "false"}" aria-label="Enable or disable ${esc(r.display_name || r.name)}" title="Toggle feed (stages change)"></button>`;
+      return `<button type="button" class="tg" data-bl-toggle="${r.id}" role="switch" aria-checked="${isEn ? "true" : "false"}" aria-label="Enable or disable ${esc(r.display_name || r.name)}" title="Toggle feed (stages change)" ${blFeedTogglePendingIds.has(Number(r.id)) ? "disabled" : ""}></button>`;
     }, "bl-col-enabled"],
     ["Label", r => {
       const isEditing = Number(blEditingId) === Number(r.id);
@@ -305,6 +362,24 @@ function renderUnifiedFeedsTable() {
         <button type="button" class="bl-icon-btn" data-bl-edit-name="${r.id}" title="Edit feed label">✎</button>
       </div>`;
     }],
+    ["Target Groups", r => {
+      const isEditing = Number(blGroupEditingId) === Number(r.id);
+      const selected = Array.isArray(r.target_group_ids) && r.target_group_ids.length ? r.target_group_ids : [1];
+      const editorSelected = isEditing ? blGroupDraftIds : selected;
+      const selectedNames = selected.map(id => blGroups.find(g => Number(g.id) === Number(id))?.name || (Number(id) === 1 ? "All" : `Group ${id}`));
+      const badges = selectedNames.map(name => `<span class="bl-target-group-badge">${esc(name)}</span>`).join("");
+      const options = isEditing ? blGroups.map(group => {
+        const checked = editorSelected.some(id => Number(id) === Number(group.id));
+        return `<label class="bl-target-group-option"><input type="checkbox" data-bl-group-choice="${Number(group.id)}" ${checked ? "checked" : ""}><span>${esc(group.name)}</span></label>`;
+      }).join("") : "";
+      return `<div class="bl-target-group-cell"><div class="bl-target-group-badges">${badges}</div><button type="button" class="bl-icon-btn" data-bl-edit-groups="${r.id}" aria-label="Edit target groups for ${esc(r.display_name || r.name)}">Edit</button>
+      ${isEditing ? `<div class="bl-target-group-editor" data-bl-target-editor="${r.id}">
+        <div class="bl-target-group-editor-head"><b>Target groups — ${esc(r.display_name || r.name)}</b><button type="button" class="bl-target-group-close" data-bl-close-groups="${r.id}" aria-label="Close group editor" title="Close">×</button></div>
+        <div class="bl-target-group-options">${options}</div>
+        <small>At least one group is required. Changes apply after Sync Shield.</small>
+        <div class="bl-target-group-editor-actions"><button type="button" class="btn sm" data-bl-cancel-groups="${r.id}">Cancel</button><button type="button" class="btn sm pri" data-bl-save-groups="${r.id}">Save</button></div>
+      </div>` : ""}</div>`;
+    }, "bl-col-target-groups"],
     ["Source Domain & Path", r => {
       const hostPath = formatSourceUrlHostPath(r.url);
       return `<div class="row" style="gap:6px;flex-wrap:nowrap;max-width:390px">
@@ -326,7 +401,7 @@ function renderUnifiedFeedsTable() {
     ["Status / Last Sync", r => {
       const isPending = Boolean(r.pending_sync || blPendingFeedIds.has(Number(r.id)));
       if (isPending) {
-        return `<span class="mono" style="color:var(--guard);font-weight:600">${r.enabled ? "Staged: Enable" : "Staged: Disable"}</span>`;
+        return `<span class="mono" style="color:var(--guard);font-weight:600" title="The staged feed configuration is not active until Sync Shield completes">Pending Sync</span>`;
       }
       if (r.last_error) {
         return `<span class="mono" style="color:var(--blk)" title="${esc(r.last_error)}">Error: ${esc(r.last_error.slice(0, 36))}</span>`;
@@ -337,6 +412,8 @@ function renderUnifiedFeedsTable() {
   ];
 
   tbl(el, feeds, colsUnified);
+  positionBlocklistGroupEditor();
+  lockBlocklistMutations();
 }
 
 function renderBlocklistsOverview(data = {}) {
@@ -349,6 +426,7 @@ function renderBlocklistsOverview(data = {}) {
     blSources = data.sources;
     allBlocklistSources = data.sources;
   }
+  if (Array.isArray(data.groups)) blGroups = data.groups;
   const sh = data.shield || data.gravity || {};
   if (typeof data.pending_changes === "number") {
     blPendingCount = data.pending_changes;
@@ -386,24 +464,26 @@ function renderBlocklistsOverview(data = {}) {
   }
 }
 
-function renderAutoUpdateControls(config = {}) {
+function renderAutoUpdateControls(config = {}, confirmedSave = false) {
+  if (blAutoUpdateSavePending && !confirmedSave) return;
   const toggle = byId("blAutoUpdateToggle");
   const interval = byId("blAutoUpdateInterval");
   const last = byId("blAutoLastUpdate");
   if (!toggle || !interval || !last) return;
   blAutoUpdateAvailable = true;
-  toggle.disabled = blDemoSimulation;
+  toggle.disabled = blDemoSimulation || blAutoUpdateSavePending;
   const help = byId("blAutoUpdateHelp");
   if (help) help.hidden = true;
   const enabled = Boolean(config.enabled);
   toggle.setAttribute("aria-checked", String(enabled));
   toggle.title = `Automatic blocklist updates are ${enabled ? "on" : "off"}`;
-  interval.disabled = !enabled || blDemoSimulation;
+  interval.disabled = !enabled || blDemoSimulation || blAutoUpdateSavePending;
   if (document.activeElement !== interval && config.interval_hours) {
     interval.value = String(config.interval_hours);
   }
   const stamp = Number(config.last_update_at || 0);
   last.textContent = stamp > 0 ? `Last update: ${new Date(stamp * 1000).toLocaleString()}` : "Last update: Never";
+  lockBlocklistMutations();
 }
 
 function renderAutoUpdateUnavailable() {
@@ -417,13 +497,15 @@ function renderAutoUpdateUnavailable() {
     help.textContent = "This Bastion server is missing the auto-update API. Copy the updated web/app.py and core/blocklists.py files to it, then restart Bastion.";
     help.hidden = false;
   }
+  lockBlocklistMutations();
 }
 
 async function saveAutoUpdateSettings() {
-  if (blDemoSimulation) return;
+  if (blDemoSimulation || blAutoUpdateSavePending || blShieldUpdating || blSyncStartPending) return;
   const toggle = byId("blAutoUpdateToggle");
   const interval = byId("blAutoUpdateInterval");
   if (!toggle || !interval) return;
+  blAutoUpdateSavePending = true;
   toggle.disabled = true;
   interval.disabled = true;
   try {
@@ -432,7 +514,7 @@ async function saveAutoUpdateSettings() {
       enabled: toggle.getAttribute("aria-checked") === "true",
       interval_hours: Number(interval.value)
     });
-    renderAutoUpdateControls(res.auto_update || {});
+    renderAutoUpdateControls(res.auto_update || {}, true);
     toast(res.auto_update?.enabled ? "Automatic blocklist updates enabled" : "Automatic blocklist updates disabled");
   } catch (err) {
     if (String(err.message).toLowerCase().includes("unknown action")) {
@@ -443,7 +525,10 @@ async function saveAutoUpdateSettings() {
       loadLists();
     }
   } finally {
-    if (toggle) toggle.disabled = !blAutoUpdateAvailable;
+    blAutoUpdateSavePending = false;
+    if (toggle) toggle.disabled = !blAutoUpdateAvailable || blDemoSimulation;
+    if (interval) interval.disabled = !blAutoUpdateAvailable || blDemoSimulation || toggle.getAttribute("aria-checked") !== "true";
+    lockBlocklistMutations();
   }
 }
 
@@ -454,6 +539,7 @@ function startAutoUpdateStatusPolling() {
     if (document.hidden || !root || root.getClientRects().length === 0) return;
     try {
       const data = await api("/api/blocklists");
+      blStatusLoading = false;
       if (data.auto_update) renderAutoUpdateControls(data.auto_update);
       else renderAutoUpdateUnavailable();
       renderSyncButtonAndBanner(data.shield || data.gravity || {});
@@ -462,7 +548,10 @@ function startAutoUpdateStatusPolling() {
 }
 
 async function handleStagedToggle(feedId, nextEnabled) {
+  if (blShieldUpdating || blSyncStartPending) return;
   const numId = Number(feedId);
+  if (blFeedTogglePendingIds.has(numId)) return;
+  blFeedTogglePendingIds.add(numId);
   const target = blSources.find(s => Number(s.id) === numId);
   if (target) {
     target.enabled = nextEnabled ? 1 : 0;
@@ -483,10 +572,14 @@ async function handleStagedToggle(feedId, nextEnabled) {
   } catch (err) {
     toast(err.message || "Failed to stage feed toggle");
     loadLists();
+  } finally {
+    blFeedTogglePendingIds.delete(numId);
+    renderUnifiedFeedsTable();
   }
 }
 
 async function triggerShieldSyncRun(forceRefresh = false) {
+  if (blShieldUpdating || blSyncStartPending) return;
   if (blDemoSimulation) {
     const message = "This is a simulated demo using isolated sample data. Shield feed syncing is unavailable here and will not update a live DNS resolver.";
     if (typeof confirmInApp === "function") {
@@ -503,6 +596,8 @@ async function triggerShieldSyncRun(forceRefresh = false) {
     return;
   }
   const syncBtn = byId("syncShieldBtn");
+  blSyncStartPending = true;
+  lockBlocklistMutations();
   if (syncBtn) syncBtn.disabled = true;
   try {
     const res = await api("/api/blocklists", {
@@ -515,6 +610,9 @@ async function triggerShieldSyncRun(forceRefresh = false) {
   } catch (err) {
     if (syncBtn) syncBtn.disabled = false;
     toast(err.message || "Failed to start Shield Sync");
+  } finally {
+    blSyncStartPending = false;
+    lockBlocklistMutations();
   }
 }
 
@@ -523,6 +621,7 @@ function startShieldSyncStatusPolling() {
   blPollTimer = setInterval(async () => {
     try {
       const d = await api("/api/blocklists");
+      blStatusLoading = false;
       renderBlocklistsOverview(d);
       const sh = d.shield || d.gravity || {};
       if (!sh.updating) {
@@ -531,9 +630,9 @@ function startShieldSyncStatusPolling() {
         if (sh.status === "error") {
           toast("Shield Sync failed — " + (sh.last_error || "check the Shield update log"));
         } else if (typeof sh.added_rules === "number" && typeof sh.removed_rules === "number") {
-          toast(`Shield Sync complete — ${fmt(sh.added_rules)} added, ${fmt(sh.removed_rules)} removed; ${fmt(d.total_rules || 0)} active`);
+          toast(`Shield Sync complete — ${fmt(sh.added_rules)} added, ${fmt(sh.removed_rules)} removed; ${fmt(d.total_rules || 0)} unique rules across target groups active`);
         } else {
-          toast(`Shield Sync complete — ${fmt(d.total_rules || 0)} domains active`);
+          toast(`Shield Sync complete — ${fmt(d.total_rules || 0)} unique domains across target groups active`);
         }
       }
     } catch (_) {
@@ -556,6 +655,7 @@ function bindBlocklistsEvents() {
   on(byId("blAutoUpdateInterval"), "change", saveAutoUpdateSettings);
 
   on(byId("badd"), "click", async () => {
+    if (blShieldUpdating || blSyncStartPending) return;
     const nameIn = byId("bn");
     const urlIn = byId("bu");
     const warnEl = byId("blDupWarnBanner");
@@ -622,7 +722,67 @@ function bindBlocklistsEvents() {
     }
   });
 
+  on(document, "pointerdown", e => {
+    if (blGroupEditingId === null) return;
+    if (e.target.closest(".bl-target-group-editor") || e.target.closest("[data-bl-edit-groups]")) return;
+    blGroupEditingId = null;
+    blGroupDraftIds = [];
+    renderUnifiedFeedsTable();
+  });
+  on(document, "keydown", e => {
+    if (e.key === "Escape" && blGroupEditingId !== null) {
+      blGroupEditingId = null;
+      blGroupDraftIds = [];
+      renderUnifiedFeedsTable();
+    }
+  });
+
   on(byId("tLists"), "click", async e => {
+    if ((blShieldUpdating || blSyncStartPending) && !e.target.closest("[data-bl-copy-url]")) return;
+    const editGroupsBtn = e.target.closest("[data-bl-edit-groups]");
+    if (editGroupsBtn) {
+      const fid = Number(editGroupsBtn.dataset.blEditGroups);
+      if (Number(blGroupEditingId) === fid) {
+        blGroupEditingId = null;
+        blGroupDraftIds = [];
+      } else {
+        const source = blSources.find(item => Number(item.id) === fid);
+        blGroupEditingId = fid;
+        blGroupDraftIds = [...(source?.target_group_ids?.length ? source.target_group_ids : [1])].map(Number);
+      }
+      renderUnifiedFeedsTable();
+      return;
+    }
+
+    const closeGroupsBtn = e.target.closest("[data-bl-close-groups], [data-bl-cancel-groups]");
+    if (closeGroupsBtn) {
+      blGroupEditingId = null;
+      blGroupDraftIds = [];
+      renderUnifiedFeedsTable();
+      return;
+    }
+
+    const saveGroupsBtn = e.target.closest("[data-bl-save-groups]");
+    if (saveGroupsBtn) {
+      const fid = Number(saveGroupsBtn.dataset.blSaveGroups);
+      saveGroupsBtn.disabled = true;
+      try {
+        const res = await api("/api/blocklists", {
+          action: "set_groups",
+          id: fid,
+          target_group_ids: blGroupDraftIds.length ? blGroupDraftIds : [1]
+        });
+        blGroupEditingId = null;
+        blGroupDraftIds = [];
+        renderBlocklistsOverview(res);
+        toast(res.message || "Target groups staged for Sync Shield");
+      } catch (err) {
+        saveGroupsBtn.disabled = false;
+        toast(err.message || "Could not save target groups");
+      }
+      return;
+    }
+
     const tg = e.target.closest("[data-bl-toggle]");
     if (tg) {
       const fid = Number(tg.dataset.blToggle);
@@ -684,6 +844,12 @@ function bindBlocklistsEvents() {
     if (delBtn) {
       const fid = Number(delBtn.dataset.blDelete);
       const dName = delBtn.dataset.blDelName || `Feed #${fid}`;
+      const accepted = await confirmInApp({
+        title: "Delete blocklist feed?",
+        message: `Delete "${dName}"? Its active rules remain until you Sync Shield.`,
+        confirmLabel: "Delete feed"
+      });
+      if (!accepted || blShieldUpdating || blSyncStartPending) return;
       delBtn.disabled = true;
       try {
         const res = await api(`/api/blocklists/${encodeURIComponent(fid)}`, null, "DELETE");
@@ -696,7 +862,22 @@ function bindBlocklistsEvents() {
     }
   });
 
+  on(byId("tLists"), "change", e => {
+    if (blShieldUpdating || blSyncStartPending) return;
+    const choice = e.target.closest("[data-bl-group-choice]");
+    if (!choice || blGroupEditingId === null) return;
+    const gid = Number(choice.dataset.blGroupChoice);
+    if (choice.checked) {
+      blGroupDraftIds = gid === 1 ? [1] : [...new Set([...blGroupDraftIds.filter(id => Number(id) !== 1), gid])];
+    } else {
+      blGroupDraftIds = blGroupDraftIds.filter(id => Number(id) !== gid);
+      if (!blGroupDraftIds.length) blGroupDraftIds = [1];
+    }
+    renderUnifiedFeedsTable();
+  });
+
   on(byId("termClear"), "click", async () => {
+    if (blShieldUpdating || blSyncStartPending) return;
     try {
       await api("/api/blocklists", {action: "clear_logs"});
       if (byId("termOut")) {
@@ -708,9 +889,12 @@ function bindBlocklistsEvents() {
 
 async function loadLists() {
   mountBlocklistsDom();
+  blStatusLoading = true;
+  lockBlocklistMutations();
   startAutoUpdateStatusPolling();
   try {
     const d = await api("/api/blocklists");
+    blStatusLoading = false;
     renderBlocklistsOverview(d);
     const sh = d.shield || d.gravity || {};
     if (sh.updating && !blPollTimer) {

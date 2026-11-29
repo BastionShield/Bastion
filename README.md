@@ -29,6 +29,8 @@ This dashboard capture is from Bastion's simulated demo site; the demo banner is
 
 ![Blocklists](screenshots/blocklist.png)
 
+Blocklist feeds can target **All** clients or one or more groups. Clients in multiple groups receive the union of their groups' feeds; new feeds default to All. Target changes for enabled feeds remain staged until **Sync Shield** succeeds; changing targets on a disabled feed does not request a sync until it is enabled. See the [Blocklists wiki guide](docs/wiki/Filtering-and-Blocklists.md) for feed targeting and sync details.
+
 ### Allow and Deny Rules
 
 ![Allow and deny rules](screenshots/allow_deny.png)

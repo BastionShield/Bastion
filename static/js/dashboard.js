@@ -42,7 +42,7 @@ const DASHBOARD_KPI_CARD_OPTIONS = [
   ["top_client", "Top Clients", "Most active clients; opens the client rankings."],
   ["latency", "Upstream Latency", "Recent average response time from upstream DNS."],
   ["top_allowed", "Top Allowed", "Most requested allowed domain; opens its ranking details."],
-  ["rules", "Shield Rules", "Number of compiled Shield rules; opens Blocklists when available."],
+  ["rules", "Shield Rules", "Unique compiled domains across all feed target groups; each client receives feeds assigned to its groups."],
   ["cache", "DNS Cache Hit Rate", "Percentage of DNS requests served from Bastion’s local cache."],
   ["uptime", "Bastion Uptime", "Time since the current Bastion process started."]
 ];
@@ -2990,6 +2990,10 @@ let activeQwClientIp = "";
 
 function openQuickWhitelistPopover(anchorBtn, domain, clientIp = "") {
   if (!qwPop || !domain) return;
+  if (!qwPop.hidden && activeQwDomain === domain && activeQwClientIp === normalizeIpJs(clientIp)) {
+    closeQuickWhitelistPopover();
+    return;
+  }
   if (byId("grpPop")) byId("grpPop").hidden = true;
   if (byId("ruleGrpPop")) byId("ruleGrpPop").hidden = true;
 
@@ -3004,6 +3008,7 @@ function openQuickWhitelistPopover(anchorBtn, domain, clientIp = "") {
   let html = `<div class="grp-pop-head">
     <span>Whitelist Domain</span>
     <span class="mono" style="font-size:10px;color:var(--ok);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(domain)}</span>
+    <button type="button" class="grp-pop-close" data-qw-close aria-label="Close whitelist group picker" title="Close">×</button>
   </div>`;
 
   html += `<button type="button" class="qw-opt-btn" data-qw-gid="1" data-qw-gname="All">
@@ -3039,15 +3044,35 @@ function openQuickWhitelistPopover(anchorBtn, domain, clientIp = "") {
   qwPop.style.top = top + "px";
 }
 
+function closeQuickWhitelistPopover() {
+  if (!qwPop) return;
+  qwPop.hidden = true;
+  activeQwDomain = "";
+  activeQwClientIp = "";
+}
+
+on(document, "pointerdown", e => {
+  if (qwPop?.hidden) return;
+  if (e.target.closest("#qwPop, [data-qw-open]")) return;
+  closeQuickWhitelistPopover();
+});
+on(document, "keydown", e => {
+  if (e.key === "Escape" && qwPop && !qwPop.hidden) closeQuickWhitelistPopover();
+});
+
 on(qwPop, "click", async e => {
   e.stopPropagation();
+  if (e.target.closest("[data-qw-close]")) {
+    closeQuickWhitelistPopover();
+    return;
+  }
   const optBtn = e.target.closest("[data-qw-gid]");
   if (!optBtn || !activeQwDomain) return;
 
   const gid = Number(optBtn.dataset.qwGid || 1);
   const gname = optBtn.dataset.qwGname || "All";
   const dom = activeQwDomain;
-  qwPop.hidden = true;
+  closeQuickWhitelistPopover();
 
   try {
     await api("/api/whitelist", {
@@ -4153,11 +4178,15 @@ function renderInspectorServicesState() {
   }).join("");
 }
 
+const pendingClientServiceToggles = new Set();
 async function toggleClientServiceBlock(sid, nextBlk, timing = {duration_mode: "permanent"}, groupRemovalIds = []) {
   if (!activeInspectedClient || !sid) return;
 
   const ident = activeInspectedClient.mac_address || activeInspectedClient.last_ip;
   if (!ident) return;
+  const pendingKey = `${ident}:${sid}`;
+  if (pendingClientServiceToggles.has(pendingKey)) return;
+  pendingClientServiceToggles.add(pendingKey);
 
   const prevList = Array.isArray(activeInspectedClient.blocked_service_ids)
     ? [...activeInspectedClient.blocked_service_ids]
@@ -4224,6 +4253,8 @@ async function toggleClientServiceBlock(sid, nextBlk, timing = {duration_mode: "
       } catch (_) {}
     }
     toast(err.message || "Failed to update client service block");
+  } finally {
+    pendingClientServiceToggles.delete(pendingKey);
   }
 }
 
@@ -4527,6 +4558,7 @@ on(byId("clrConfirmBtn"), "click", async () => {
 /* ---- Non-Overlapping 1-Second In-Memory Telemetry Polling ---- */
 async function poll() {
   if (inFlightPoll) return;
+  const pollStartedAt = performance.now();
   inFlightPoll = true;
   let statsReceived = false;
   try {
@@ -4673,7 +4705,7 @@ async function poll() {
     const tq = Number(s.total_queries || 0), tb = Number(s.total_blocked || 0), rate = tq ? tb / tq * 100 : 0;
     updateQueryActionStats(tq, tb, rate, s.total_rules, s.telemetry?.latency_ms, s.telemetry, s.cache_stats, s.uptime_seconds);
 
-    await applyConnectedBackendStatus(s);
+    await applyConnectedBackendStatus(s, pollStartedAt);
     if (history24Enabled) draw24HourCharts();
     const sh = s.shield || s.gravity;
     if (sh && typeof renderShieldState === "function") renderShieldState(sh);

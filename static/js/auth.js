@@ -532,7 +532,7 @@ function applyRbacUiState() {
     "#syncShieldBtn",
     "#blPendingSyncNowBtn",
     "#badd",
-    "#flushAiBtn",
+    "#purgeAiBtn",
     "#saveExpSettingsBtn",
     "#flushDnsCacheBtn",
     "#save"

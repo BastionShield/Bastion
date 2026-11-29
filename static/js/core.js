@@ -589,9 +589,23 @@ function clientTooltip(ip) {
   parts.push("Click to inspect client & traffic");
   return parts.join(" • ");
 }
+function getClientAssignedGroupIds(c) {
+  const explicitIds = Array.isArray(c?.group_ids) ? [...new Set(c.group_ids.map(Number).filter(id => Number.isInteger(id) && id > 0))] : [];
+  if (explicitIds.length) return explicitIds;
+  const objectIds = Array.isArray(c?.groups) ? [...new Set(c.groups.map(group => Number(group.id)).filter(id => Number.isInteger(id) && id > 0))] : [];
+  if (objectIds.length) return objectIds;
+  const allGroupId = Number((groupsList || []).find(group => String(group.name || "").toLowerCase() === "all")?.id || 1);
+  return [allGroupId];
+}
+
 function renderClientGroupBadgesHtml(c, allowInlineEdit = true) {
   const mac = c.mac_address || (c.last_ip ? `ip:${c.last_ip}` : "");
-  const grps = Array.isArray(c.groups) && c.groups.length ? c.groups : [{id: 1, name: "All", is_builtin: 1}];
+  const clientGroups = Array.isArray(c.groups) ? c.groups : [];
+  const grps = getClientAssignedGroupIds(c).map(id =>
+    clientGroups.find(group => Number(group.id) === id)
+      || (groupsList || []).find(group => Number(group.id) === id)
+  ).filter(Boolean);
+  if (!grps.length) grps.push({id: 1, name: "All", is_builtin: 1});
   const canRemove = allowInlineEdit && grps.length > 1;
 
   const vlanBadge = c.subnet_label
@@ -601,10 +615,13 @@ function renderClientGroupBadgesHtml(c, allowInlineEdit = true) {
   const badges = grps.map(g => {
     const isAll = Boolean(g.is_builtin || (g.name || "").toLowerCase() === "all");
     const cls = isAll ? "grp-badge all-base" : "grp-badge custom-grp";
-    const rmBtn = canRemove
+    const groupInfo = (groupsList || []).find(item => Number(item.id) === Number(g.id));
+    const isLastGroupMember = !isAll && groupInfo && Number(groupInfo.member_count || 0) <= 1;
+    const rmBtn = canRemove && !isLastGroupMember
       ? `<button class="rm-g" data-unassign-mac="${esc(mac)}" data-unassign-gid="${g.id}" title="Remove from ${esc(g.name)}">×</button>`
       : "";
-    return `<span class="${cls}">${esc(g.name)}${rmBtn}</span>`;
+    const title = isLastGroupMember ? ` title="This is the last client in ${esc(g.name)}; add another client before removing it"` : "";
+    return `<span class="${cls}"${title}>${esc(g.name)}${rmBtn}</span>`;
   }).join("");
 
   const assignBtn = allowInlineEdit
@@ -683,7 +700,7 @@ function renderProt() {
   document.body.classList.toggle("backend-disconnected", backendDisconnected);
   const aiOn = Boolean(prot.ai_enabled);
   const aiSwitch = byId("aiTabSwitch");
-  if (aiSwitch) {
+  if (aiSwitch && !(typeof experimentalSettingsSavePending !== "undefined" && experimentalSettingsSavePending)) {
     aiSwitch.setAttribute("aria-checked", aiOn ? "true" : "false");
     const label = byId("aiTabSwitchLbl");
     if (label) {
@@ -741,9 +758,15 @@ function setBackendConnectionStatus(connected) {
   renderProt();
 }
 
-async function applyConnectedBackendStatus(data) {
+async function applyConnectedBackendStatus(data, pollStartedAt = Infinity) {
   const shouldRestoreProtection = protectionBeforeBackendDisconnect === true;
   setBackendConnectionStatus(true);
+  const aiSavePending = typeof experimentalSettingsSavePending !== "undefined" && experimentalSettingsSavePending;
+  const aiRecentlySaved = typeof experimentalAiLastConfirmedAt !== "undefined"
+    && pollStartedAt <= experimentalAiLastConfirmedAt + 1000;
+  if (aiSavePending || aiRecentlySaved) {
+    data = {...data, ai_enabled: prot.ai_enabled, protection: {...(data.protection || {}), ai_enabled: prot.ai_enabled}};
+  }
   applyProtData(data, !shouldRestoreProtection);
 
   if (!shouldRestoreProtection) {

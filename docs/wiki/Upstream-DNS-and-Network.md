@@ -25,7 +25,7 @@ The settings include a conditional router IP, CIDR, and domain suffix (default d
 
 ## Cache and blocking response
 
-Defaults in code are: cache enabled, maximum 10,000 entries, minimum TTL 60 seconds, maximum TTL 86,400 seconds, and optimistic cache enabled. The blocking mode default is `zero_ip`. These are defaults only; current values are shown in DNS Settings.
+Defaults for new installations are: cache enabled, maximum 10,000 entries, minimum TTL 0 seconds (respect the upstream TTL), maximum TTL 86,400 seconds, and optimistic cache disabled. The blocking mode default is `zero_ip`. Existing saved DNS settings are retained; current values are shown in DNS Settings.
 
 ## DNSSEC control
 

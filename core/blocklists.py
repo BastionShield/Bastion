@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+import uuid
 from typing import NamedTuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import closing
@@ -664,6 +665,9 @@ class BlocklistManager:
         self.legacy_gravity_db_path = os.path.join(db_dir, "gravity.db")
         base_root = os.path.dirname(db_dir) if os.path.basename(db_dir) == "data" else db_dir
         self.feed_cache_dir = os.path.join(base_root, "cache", "feeds")
+        self.legacy_active_feed_cache_dir = os.path.join(self.feed_cache_dir, "active_snapshots")
+        self.active_feed_cache_dir = os.path.join(db_dir, "active_feed_snapshots")
+        self._active_cache_generation = None
         os.makedirs(self.feed_cache_dir, exist_ok=True)
 
         with _INIT_LOCK:
@@ -673,7 +677,9 @@ class BlocklistManager:
                 self._init_db()
                 _INITIALIZED_DB_PATHS.add(init_key)
 
+        self._migrate_active_feed_cache()
         self._ensure_mem_cache()
+        self._reconcile_staged_group_changes()
         self._start_auto_update_scheduler()
 
     def _set_dns_settings(self, values):
@@ -870,6 +876,22 @@ class BlocklistManager:
                     """)
 
                     self._ensure_table_columns(conn, "blocklist_sources", feed_column_migrations)
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS blocklist_source_groups (
+                            source_id INTEGER NOT NULL,
+                            group_id INTEGER NOT NULL,
+                            PRIMARY KEY (source_id, group_id)
+                        )
+                    """)
+                    # Idempotent migration: existing and newly discovered feeds retain
+                    # the historical global scope until explicitly changed by an admin.
+                    conn.execute("""
+                        INSERT OR IGNORE INTO blocklist_source_groups (source_id, group_id)
+                        SELECT s.id, 1 FROM blocklist_sources AS s
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM blocklist_source_groups AS g WHERE g.source_id = s.id
+                        )
+                    """)
 
                     existing_cols = {
                         str(_row_col(row, "name", 1)).lower()
@@ -948,6 +970,40 @@ class BlocklistManager:
                         )
                     """)
                     self._ensure_table_columns(sconn, "shield_feeds", feed_column_migrations)
+
+                    sconn.execute("""
+                        CREATE TABLE IF NOT EXISTS shield_active_feeds (
+                            id INTEGER PRIMARY KEY,
+                            name TEXT NOT NULL DEFAULT '',
+                            url TEXT NOT NULL DEFAULT ''
+                        )
+                    """)
+                    sconn.execute("""
+                        CREATE TABLE IF NOT EXISTS shield_active_feed_groups (
+                            source_id INTEGER NOT NULL,
+                            group_id INTEGER NOT NULL,
+                            PRIMARY KEY (source_id, group_id)
+                        )
+                    """)
+
+                    active_initialized = sconn.execute(
+                        "SELECT value FROM dns_settings WHERE key = 'blocklist_active_groups_initialized'"
+                    ).fetchone()
+                    if not active_initialized:
+                        # The first snapshot mirrors the pre-feature global policy.
+                        enabled_sources = [s for s in all_sources if int(s.get("enabled") or 0)]
+                        sconn.executemany(
+                            "INSERT OR REPLACE INTO shield_active_feeds (id, name, url) VALUES (?, ?, ?)",
+                            [(int(s["id"]), s.get("name") or derive_name_from_url(s["url"]), s["url"])
+                             for s in enabled_sources],
+                        )
+                        sconn.executemany(
+                            "INSERT OR IGNORE INTO shield_active_feed_groups (source_id, group_id) VALUES (?, 1)",
+                            [(int(s["id"]),) for s in enabled_sources],
+                        )
+                        sconn.execute(
+                            "INSERT OR REPLACE INTO dns_settings (key, value) VALUES ('blocklist_active_groups_initialized', '1')"
+                        )
 
                     sconn.execute("""
                         CREATE TABLE IF NOT EXISTS blocked_domains (
@@ -1062,22 +1118,54 @@ class BlocklistManager:
                 master_set = set()
                 feed_sets = []
 
-                # 1. Fast path: load from per-feed `.domains` files in `cache/feeds/`
-                with closing(self._get_conn()) as conn:
-                    enabled_rows = conn.execute(
-                        "SELECT id, name, url FROM blocklist_sources WHERE enabled = 1 ORDER BY id ASC"
+                # Load the last successfully activated feed/group configuration. Staged
+                # edits live in cache.db and must not become active after a restart.
+                with closing(self._get_shield_conn()) as sconn:
+                    generation_row = sconn.execute(
+                        "SELECT value FROM dns_settings WHERE key = 'blocklist_active_generation'"
+                    ).fetchone()
+                    active_rows = sconn.execute(
+                        "SELECT f.id, f.name, f.url, g.group_id "
+                        "FROM shield_active_feeds AS f "
+                        "LEFT JOIN shield_active_feed_groups AS g ON g.source_id = f.id "
+                        "ORDER BY f.id ASC, g.group_id ASC"
                     ).fetchall()
+                generation = str(generation_row[0]) if generation_row and generation_row[0] else None
+                self._active_cache_generation = generation or "legacy"
+                by_feed = {}
+                for row in active_rows:
+                    fid = int(row["id"])
+                    item = by_feed.setdefault(fid, {"name": row["name"], "url": row["url"], "groups": set()})
+                    if row["group_id"] is not None:
+                        item["groups"].add(int(row["group_id"]))
+
+                if generation is None:
+                    # Seed an immutable first active cache snapshot from the existing
+                    # per-feed cache before any new update can overwrite that cache.
+                    os.makedirs(os.path.join(self.active_feed_cache_dir, "legacy"), exist_ok=True)
+                    for fid, item in by_feed.items():
+                        old_domains, old_meta = self._load_feed_cache(fid, expected_url=item["url"])
+                        if old_domains is not None:
+                            self._save_feed_cache(
+                                fid, item["url"], item["name"], old_domains,
+                                etag=(old_meta or {}).get("etag", ""),
+                                last_modified=(old_meta or {}).get("last_modified", ""),
+                                active=True, generation="legacy",
+                            )
+                    self._set_dns_settings({"blocklist_active_generation": "legacy"})
 
                 whitelist_set = self._load_global_exact_whitelist_set()
-                for r in enabled_rows:
-                    fid = int(r["id"])
+                for fid, r in by_feed.items():
                     fname = (r["name"] or "").strip() or derive_name_from_url(r["url"])
-                    doms, _ = self._load_feed_cache(fid, expected_url=r["url"])
+                    groups = frozenset(r["groups"] or {1})
+                    doms, meta = self._load_feed_cache(
+                        fid, expected_url=r["url"], active=True, generation=self._active_cache_generation
+                    )
                     if doms:
                         if whitelist_set:
                             doms = doms - whitelist_set
                         master_set.update(doms)
-                        feed_sets.append((fname, doms))
+                        feed_sets.append((fname, groups, doms))
 
                 # 2. Legacy fallback: if `cache/feeds/` had nothing yet, read any existing `blocked_domains` in `shield.db`
                 if not master_set and os.path.exists(self.shield_db_path):
@@ -1093,7 +1181,7 @@ class BlocklistManager:
                             if sn not in by_src:
                                 by_src[sn] = set()
                             by_src[sn].add(d)
-                        feed_sets = list(by_src.items())
+                        feed_sets = [(name, frozenset({1}), domains) for name, domains in by_src.items()]
 
                 _SHIELD_MEM_SNAPSHOT = _ShieldMemorySnapshot(
                     self.shield_db_path, True, master_set, tuple(feed_sets)
@@ -1111,14 +1199,52 @@ class BlocklistManager:
             )
 
     # ---- Per-Feed Parsed Disk Cache (`cache/feeds/feed_<id>.domains` + `.meta.json`) ----
-    def _feed_cache_paths(self, feed_id):
+    def _feed_cache_paths(self, feed_id, active=False, generation=None):
         fid = int(feed_id)
-        dom_path = os.path.join(self.feed_cache_dir, f"feed_{fid}.domains")
-        meta_path = os.path.join(self.feed_cache_dir, f"feed_{fid}.meta.json")
+        if active:
+            generation = generation or self._active_cache_generation or "legacy"
+            cache_dir = os.path.join(self.active_feed_cache_dir, generation)
+        else:
+            cache_dir = self.feed_cache_dir
+        dom_path = os.path.join(cache_dir, f"feed_{fid}.domains")
+        meta_path = os.path.join(cache_dir, f"feed_{fid}.meta.json")
         return dom_path, meta_path
 
-    def _load_feed_cache(self, feed_id, expected_url=""):
-        dom_path, meta_path = self._feed_cache_paths(feed_id)
+    def _migrate_active_feed_cache(self):
+        """Move the active generation into the database's service-writable directory."""
+        if not os.path.isdir(self.legacy_active_feed_cache_dir):
+            return
+        try:
+            with closing(self._get_shield_conn()) as conn:
+                row = conn.execute(
+                    "SELECT value FROM dns_settings WHERE key = 'blocklist_active_generation'"
+                ).fetchone()
+            generation = str(row[0]) if row and row[0] else None
+            if not generation:
+                return
+            old_path = os.path.join(self.legacy_active_feed_cache_dir, generation)
+            new_path = os.path.join(self.active_feed_cache_dir, generation)
+            if not os.path.isdir(old_path) or os.path.isdir(new_path):
+                return
+            import shutil
+            os.makedirs(self.active_feed_cache_dir, exist_ok=True)
+            shutil.copytree(old_path, new_path)
+        except Exception as exc:
+            # Reads can still fall back to the legacy location. A later successful
+            # sync writes a fresh generation into the service-writable location.
+            logger.warning("Could not migrate active feed cache to database directory: %s", exc)
+
+    def _load_feed_cache(self, feed_id, expected_url="", active=False, generation=None):
+        dom_path, meta_path = self._feed_cache_paths(feed_id, active=active, generation=generation)
+        if (active and not os.path.isfile(dom_path)):
+            old_dir = os.path.join(
+                self.legacy_active_feed_cache_dir,
+                generation or self._active_cache_generation or "legacy",
+            )
+            old_dom = os.path.join(old_dir, f"feed_{int(feed_id)}.domains")
+            old_meta = os.path.join(old_dir, f"feed_{int(feed_id)}.meta.json")
+            if os.path.isfile(old_dom):
+                dom_path, meta_path = old_dom, old_meta
         if not os.path.isfile(dom_path) or not os.path.isfile(meta_path):
             return None, None
         try:
@@ -1135,12 +1261,12 @@ class BlocklistManager:
             logger.debug("Could not read cached feed #%s: %s", feed_id, e)
             return None, None
 
-    def _save_feed_cache(self, feed_id, url, name, domains_set, etag="", last_modified=""):
-        dom_path, meta_path = self._feed_cache_paths(feed_id)
+    def _save_feed_cache(self, feed_id, url, name, domains_set, etag="", last_modified="", active=False, generation=None):
+        dom_path, meta_path = self._feed_cache_paths(feed_id, active=active, generation=generation)
         tmp_dom = f"{dom_path}.tmp"
         tmp_meta = f"{meta_path}.tmp"
         try:
-            os.makedirs(self.feed_cache_dir, exist_ok=True)
+            os.makedirs(os.path.dirname(dom_path), exist_ok=True)
             with open(tmp_dom, "w", encoding="utf-8") as df:
                 df.write("\n".join(domains_set))
             meta = {
@@ -1156,8 +1282,10 @@ class BlocklistManager:
                 json.dump(meta, mf)
             os.replace(tmp_dom, dom_path)
             os.replace(tmp_meta, meta_path)
+            return True
         except Exception as e:
             logger.debug("Failed writing local cache for feed #%s: %s", feed_id, e)
+            return False
 
     def _remove_feed_cache_files(self, feed_id):
         for p in self._feed_cache_paths(feed_id):
@@ -1166,6 +1294,38 @@ class BlocklistManager:
                     os.remove(p)
                 except OSError:
                     pass
+        if os.path.isdir(self.active_feed_cache_dir):
+            for generation in os.listdir(self.active_feed_cache_dir):
+                for p in self._feed_cache_paths(feed_id, active=True, generation=generation):
+                    if os.path.exists(p):
+                        try:
+                            os.remove(p)
+                        except OSError:
+                            pass
+        if os.path.isdir(self.legacy_active_feed_cache_dir):
+            for generation in os.listdir(self.legacy_active_feed_cache_dir):
+                old_dir = os.path.join(self.legacy_active_feed_cache_dir, generation)
+                for filename in (f"feed_{int(feed_id)}.domains", f"feed_{int(feed_id)}.meta.json"):
+                    path = os.path.join(old_dir, filename)
+                    if os.path.exists(path):
+                        try:
+                            os.remove(path)
+                        except OSError:
+                            pass
+
+    def _cleanup_active_feed_cache_generations(self, keep_generation):
+        if not os.path.isdir(self.active_feed_cache_dir):
+            return
+        for generation in os.listdir(self.active_feed_cache_dir):
+            if generation == keep_generation:
+                continue
+            path = os.path.join(self.active_feed_cache_dir, generation)
+            if os.path.isdir(path):
+                try:
+                    import shutil
+                    shutil.rmtree(path)
+                except OSError as exc:
+                    logger.debug("Could not remove old active feed cache snapshot %s: %s", path, exc)
 
     # ---- Staged Dirty State Tracking (`pending_changes` / `pending_feed_ids`) ----
     @classmethod
@@ -1203,50 +1363,227 @@ class BlocklistManager:
         try:
             with closing(self._get_conn()) as conn:
                 rows = conn.execute("SELECT * FROM blocklist_sources ORDER BY id ASC").fetchall()
-                out = []
-                for r in rows:
-                    d = dict(r)
-                    fid = int(d["id"])
-                    if not (d.get("name") or "").strip():
-                        d["display_name"] = derive_name_from_url(d["url"])
-                    else:
-                        d["display_name"] = d["name"]
-                    d["is_builtin"] = int(bool(d.get("is_builtin")))
-                    d["enabled"] = int(bool(d.get("enabled")))
-                    d["category"] = d.get("category") or ("Curated" if d["is_builtin"] else "Custom")
-                    d["description"] = d.get("description") or ""
+                staged_group_rows = conn.execute(
+                    "SELECT source_id, group_id FROM blocklist_source_groups ORDER BY source_id, group_id"
+                ).fetchall()
+            with closing(self._get_shield_conn()) as sconn:
+                active_group_rows = sconn.execute(
+                    "SELECT source_id, group_id FROM shield_active_feed_groups ORDER BY source_id, group_id"
+                ).fetchall()
+                active_feed_ids = {int(r[0]) for r in sconn.execute("SELECT id FROM shield_active_feeds").fetchall()}
+            staged_by_id, active_by_id = {}, {}
+            for row in staged_group_rows:
+                staged_by_id.setdefault(int(row[0]), set()).add(int(row[1]))
+            for row in active_group_rows:
+                active_by_id.setdefault(int(row[0]), set()).add(int(row[1]))
 
-                    ukey = _normalize_url_key(d.get("url"))
-                    curated_meta = CURATED_BY_URL.get(ukey)
-                    if d["is_builtin"]:
-                        maintainer = (curated_meta.get("maintainer") if curated_meta else "") or (
-                            (d.get("source_badge") or "Curated").split("•")[0].strip()
-                        )
-                        d["maintainer"] = maintainer
-                        d["source_badge"] = d.get("source_badge") or f"{maintainer} • Verified"
-                        d["origin_badge"] = f"CURATED • {maintainer}"
-                    else:
-                        d["maintainer"] = "User Added"
-                        d["source_badge"] = d.get("source_badge") or "Custom URL"
-                        d["origin_badge"] = "CUSTOM"
-
-                    cnt = int(d.get("domain_count") or d.get("rule_count") or 0)
-                    d["domain_count"] = cnt
-                    d["rule_count"] = cnt
-                    sync_ts = float(d.get("last_synced_at") or d.get("last_updated") or 0)
-                    d["last_synced_at"] = sync_ts
-                    d["last_updated"] = sync_ts
-                    d["last_error"] = d.get("last_error") or ""
-                    d["pending_sync"] = fid in pending_ids
-                    dom_path, _ = self._feed_cache_paths(fid)
-                    d["is_cached"] = os.path.isfile(dom_path)
-                    out.append(d)
-
-                out.sort(key=lambda x: (0 if x["is_builtin"] else 1, cat_order.get(x["category"], 9), x["id"]))
-                return out
+            out = []
+            for r in rows:
+                d = dict(r)
+                fid = int(d["id"])
+                target_group_ids = sorted(staged_by_id.get(fid) or {1})
+                active_target_group_ids = sorted(active_by_id.get(fid) or set())
+                is_enabled = bool(d.get("enabled"))
+                is_active = fid in active_feed_ids
+                d["target_group_ids"] = target_group_ids
+                d["active_target_group_ids"] = active_target_group_ids
+                d["active"] = is_active
+                d["display_name"] = (d.get("name") or "").strip() or derive_name_from_url(d["url"])
+                d["is_builtin"] = int(bool(d.get("is_builtin")))
+                d["enabled"] = int(bool(d.get("enabled")))
+                d["category"] = d.get("category") or ("Curated" if d["is_builtin"] else "Custom")
+                d["description"] = d.get("description") or ""
+                curated_meta = CURATED_BY_URL.get(_normalize_url_key(d.get("url")))
+                if d["is_builtin"]:
+                    maintainer = (curated_meta.get("maintainer") if curated_meta else "") or (
+                        (d.get("source_badge") or "Curated").split("•")[0].strip()
+                    )
+                    d["maintainer"] = maintainer
+                    d["source_badge"] = d.get("source_badge") or f"{maintainer} • Verified"
+                    d["origin_badge"] = f"CURATED • {maintainer}"
+                else:
+                    d["maintainer"] = "User Added"
+                    d["source_badge"] = d.get("source_badge") or "Custom URL"
+                    d["origin_badge"] = "CUSTOM"
+                cnt = int(d.get("domain_count") or d.get("rule_count") or 0)
+                d["domain_count"] = d["rule_count"] = cnt
+                sync_ts = float(d.get("last_synced_at") or d.get("last_updated") or 0)
+                d["last_synced_at"] = d["last_updated"] = sync_ts
+                d["last_error"] = d.get("last_error") or ""
+                d["pending_sync"] = (
+                    fid in pending_ids
+                    or is_enabled != is_active
+                    or ((is_enabled or is_active) and set(target_group_ids) != set(active_target_group_ids))
+                )
+                dom_path, _ = self._feed_cache_paths(fid)
+                d["is_cached"] = os.path.isfile(dom_path)
+                out.append(d)
+            out.sort(key=lambda x: (0 if x["is_builtin"] else 1, cat_order.get(x["category"], 9), x["id"]))
+            return out
         except Exception as e:
             logger.error("Failed reading blocklist_sources: %s", e)
             return []
+
+    def _reconcile_staged_group_changes(self):
+        """Restore visible pending state after restart for staged scope changes."""
+        try:
+            staged = {}
+            with closing(self._get_conn()) as conn:
+                feeds = conn.execute("SELECT id, enabled FROM blocklist_sources").fetchall()
+                groups = conn.execute(
+                    "SELECT source_id, group_id FROM blocklist_source_groups ORDER BY source_id, group_id"
+                ).fetchall()
+            active = {}
+            with closing(self._get_shield_conn()) as sconn:
+                active_feeds = {int(r[0]) for r in sconn.execute("SELECT id FROM shield_active_feeds").fetchall()}
+                active_groups = sconn.execute(
+                    "SELECT source_id, group_id FROM shield_active_feed_groups ORDER BY source_id, group_id"
+                ).fetchall()
+            for row in groups:
+                staged.setdefault(int(row[0]), set()).add(int(row[1]))
+            for row in active_groups:
+                active.setdefault(int(row[0]), set()).add(int(row[1]))
+            staged_feed_ids = {int(row[0]) for row in feeds}
+            if active_feeds - staged_feed_ids:
+                self.mark_pending_change(None)
+            for row in feeds:
+                fid = int(row[0])
+                is_enabled = bool(row[1])
+                is_active = fid in active_feeds
+                if is_enabled != is_active or (
+                    (is_enabled or is_active)
+                    and set(staged.get(fid) or {1}) != set(active.get(fid) or set())
+                ):
+                    with _SHIELD_LOCK:
+                        already_pending = fid in _SHIELD_STATE.setdefault("pending_feed_ids", set())
+                    if not already_pending:
+                        self.mark_pending_change(fid)
+        except Exception as exc:
+            logger.warning("Could not restore staged feed group changes: %s", exc)
+
+    def set_source_groups_staged(self, source_id, raw_group_ids, valid_group_ids):
+        try:
+            sid = int(source_id)
+        except (TypeError, ValueError):
+            return False, "A valid feed ID is required"
+        if not isinstance(raw_group_ids, (list, tuple, set)):
+            return False, "Target groups must be supplied as a list"
+        try:
+            valid_ids = {int(gid) for gid in valid_group_ids}
+        except (TypeError, ValueError):
+            return False, "Could not validate available client groups"
+        normalized = set()
+        for raw_gid in raw_group_ids:
+            if isinstance(raw_gid, bool):
+                return False, "Target group IDs must be valid group IDs"
+            if isinstance(raw_gid, float) and not raw_gid.is_integer():
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if isinstance(raw_gid, str) and not raw_gid.strip().isdigit():
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            try:
+                gid = int(raw_gid)
+            except (TypeError, ValueError):
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if gid < 1:
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if gid not in valid_ids:
+                return False, f"Target group {gid} no longer exists. Refresh the page and try again."
+            normalized.add(gid)
+        if not normalized:
+            normalized = {1}
+        elif 1 in normalized:
+            normalized = {1}
+        changed = False
+        with closing(self._get_conn()) as conn:
+            with conn:
+                feed_row = conn.execute(
+                    "SELECT enabled FROM blocklist_sources WHERE id = ?", (sid,)
+                ).fetchone()
+                if not feed_row:
+                    return False, f"Blocklist feed #{sid} not found"
+                previous = {int(row[0]) for row in conn.execute(
+                    "SELECT group_id FROM blocklist_source_groups WHERE source_id = ?", (sid,)
+                ).fetchall()}
+                changed = previous != normalized
+                if changed:
+                    conn.execute("DELETE FROM blocklist_source_groups WHERE source_id = ?", (sid,))
+                    conn.executemany(
+                        "INSERT INTO blocklist_source_groups (source_id, group_id) VALUES (?, ?)",
+                        [(sid, gid) for gid in sorted(normalized)],
+                    )
+        with closing(self._get_shield_conn()) as conn:
+            is_active = bool(conn.execute(
+                "SELECT 1 FROM shield_active_feeds WHERE id = ?", (sid,)
+            ).fetchone())
+        needs_sync = bool(feed_row["enabled"]) or is_active
+        if changed and needs_sync:
+            self.mark_pending_change(sid)
+        label = ", ".join(str(gid) for gid in sorted(normalized))
+        if changed and needs_sync:
+            _append_log(f"Staged target groups for feed #{sid}: {label} (Pending Sync)")
+        elif changed:
+            _append_log(f"Saved target groups for disabled feed #{sid}: {label} (no sync needed until enabled)")
+        return True, {"group_ids": sorted(normalized), "changed": changed, "pending_sync": changed and needs_sync}
+
+    def remove_group_from_staged_assignments(self, group_id, remaining_group_ids):
+        """Remove a deleted group from staged feed scopes; restore All if it was last."""
+        gid = int(group_id)
+        valid_ids = {int(x) for x in remaining_group_ids}
+        valid_ids.add(1)
+        with closing(self._get_shield_conn()) as sconn:
+            active_feed_ids = {int(row[0]) for row in sconn.execute("SELECT id FROM shield_active_feeds")}
+        with closing(self._get_conn()) as conn:
+            enabled_by_id = {
+                int(row[0]): bool(row[1])
+                for row in conn.execute("SELECT id, enabled FROM blocklist_sources")
+            }
+        changes = []
+        with closing(self._get_conn()) as conn:
+            with conn:
+                rows = conn.execute(
+                    "SELECT source_id FROM blocklist_source_groups WHERE group_id = ?", (gid,)
+                ).fetchall()
+                for row in rows:
+                    sid = int(row[0])
+                    conn.execute(
+                        "DELETE FROM blocklist_source_groups WHERE source_id = ? AND group_id = ?",
+                        (sid, gid),
+                    )
+                    for existing in conn.execute(
+                        "SELECT group_id FROM blocklist_source_groups WHERE source_id = ?", (sid,)
+                    ).fetchall():
+                        if int(existing[0]) not in valid_ids:
+                            conn.execute(
+                                "DELETE FROM blocklist_source_groups WHERE source_id = ? AND group_id = ?",
+                                (sid, int(existing[0])),
+                            )
+                    still = {int(r[0]) for r in conn.execute(
+                        "SELECT group_id FROM blocklist_source_groups WHERE source_id = ?", (sid,)
+                    ).fetchall() if int(r[0]) in valid_ids}
+                    if not still:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO blocklist_source_groups (source_id, group_id) VALUES (?, 1)",
+                            (sid,),
+                        )
+                        changes.append({"feed_id": sid, "fallback_to_all": True,
+                                        "pending_sync": sid in active_feed_ids or enabled_by_id.get(sid, False)})
+                    else:
+                        changes.append({"feed_id": sid, "fallback_to_all": False,
+                                        "pending_sync": sid in active_feed_ids or enabled_by_id.get(sid, False)})
+        for item in changes:
+            if item["pending_sync"]:
+                self.mark_pending_change(item["feed_id"])
+        if changes:
+            pending_changes = [item for item in changes if item["pending_sync"]]
+            fallback_ids = [str(item["feed_id"]) for item in pending_changes if item["fallback_to_all"]]
+            if fallback_ids:
+                _append_log(
+                    "Deleted group removed from feed targets; feeds " + ", ".join(fallback_ids)
+                    + " now target All (Pending Sync)."
+                )
+            elif pending_changes:
+                _append_log("Deleted group removed from affected feed targets (Pending Sync).")
+        return changes
 
     def get_total_rules(self):
         self._ensure_mem_cache()
@@ -1326,6 +1663,10 @@ class BlocklistManager:
                     (final_label, raw_url, category or "Custom", description or "User-configured custom blocklist feed.")
                 )
                 new_id = int(cur.lastrowid)
+                conn.execute(
+                    "INSERT OR IGNORE INTO blocklist_source_groups (source_id, group_id) VALUES (?, 1)",
+                    (new_id,),
+                )
 
         self._sync_shield_feeds_table()
         self.mark_pending_change(new_id, added=True)
@@ -1360,8 +1701,10 @@ class BlocklistManager:
             was_enabled = bool(int(row["enabled"] or 0))
             with conn:
                 conn.execute("DELETE FROM blocklist_sources WHERE id = ?", (sid,))
+                conn.execute("DELETE FROM blocklist_source_groups WHERE source_id = ?", (sid,))
 
-        self._remove_feed_cache_files(sid)
+        # Keep the cache until the staged deletion is activated. A restart before
+        # Sync Shield must continue serving the last active snapshot.
         self._sync_shield_feeds_table()
         with _SHIELD_LOCK:
             pending_added_ids = _SHIELD_STATE.setdefault("pending_added_feed_ids", set())
@@ -1383,36 +1726,54 @@ class BlocklistManager:
     def remove_source_rules(self, source_id):
         self._sync_shield_feeds_table()
 
-    def _resolve_source_name_for_hit(self, matched_domain, snapshot=None):
+    def _resolve_source_name_for_hit(self, matched_domain, active_group_ids=None, snapshot=None):
         snapshot = snapshot or _SHIELD_MEM_SNAPSHOT
-        for sname, fset in snapshot.feed_sets:
+        gids = {int(gid) for gid in (active_group_ids or []) if str(gid).lstrip("-").isdigit()}
+        for sname, target_groups, fset in snapshot.feed_sets:
+            if 1 not in target_groups and not target_groups.intersection(gids):
+                continue
             if matched_domain in fset:
                 return sname
-        return "Shield Blocklist"
+        return None
 
-    def get_block_source(self, domain):
+    def get_block_source(self, domain, active_group_ids=None):
         clean = (domain or "").lower().strip().rstrip(".")
         if not clean:
             return None
         self._ensure_mem_cache()
         snapshot = _SHIELD_MEM_SNAPSHOT
-        mset = snapshot.domains_set
-        if not mset:
+        if not snapshot.domains_set:
             return None
-        if clean in mset:
-            return self._resolve_source_name_for_hit(clean, snapshot)
+        gids = {int(gid) for gid in (active_group_ids or []) if str(gid).lstrip("-").isdigit()}
+        # Fast rejection for names absent from all feeds, and a second O(1) check
+        # for the common global (All) feed scope before checking custom groups.
+        candidates = [clean]
         dot_idx = clean.find(".")
         while dot_idx != -1:
             parent = clean[dot_idx + 1:]
             if "." not in parent:
                 break
-            if parent in mset:
-                return self._resolve_source_name_for_hit(parent, snapshot)
+            candidates.append(parent)
             dot_idx = clean.find(".", dot_idx + 1)
+        for candidate in candidates:
+            if candidate not in snapshot.domains_set:
+                continue
+            source = self._resolve_source_name_for_hit(candidate, gids, snapshot)
+            if source is not None:
+                return source
         return None
 
     def is_blocked(self, domain):
-        return self.get_block_source(domain) is not None
+        self._ensure_mem_cache()
+        snapshot = _SHIELD_MEM_SNAPSHOT
+        # Callers without a client context (for example Domain Review) need the
+        # historical network-wide answer: blocked for at least one target group.
+        all_target_groups = {
+            group_id
+            for _name, group_ids, _domains in snapshot.feed_sets
+            for group_id in group_ids
+        }
+        return self.get_block_source(domain, active_group_ids=all_target_groups) is not None
 
     @classmethod
     def clear_logs(cls):
@@ -1705,7 +2066,10 @@ class BlocklistManager:
             pass
         return wl
 
-    def _atomic_swap_shield_state(self, master_domains, feed_sets, feeds_snapshot=None):
+    def _atomic_swap_shield_state(
+        self, master_domains, feed_sets, feeds_snapshot=None, active_feed_groups=None,
+        active_cache_generation=None,
+    ):
         """
         Atomically publishes the in-memory O(1) lookup snapshot and updates
         `shield_feeds` metadata inside `shield.db` in ~5ms without writing 2.3M rows into SQLite B-Trees.
@@ -1745,12 +2109,42 @@ class BlocklistManager:
                                     for s in feeds_snapshot
                                 ],
                             )
+                        active_rows = [f for f in feeds_snapshot if int(f.get("enabled") or 0)]
+                        sconn.execute("DELETE FROM shield_active_feed_groups")
+                        sconn.execute("DELETE FROM shield_active_feeds")
+                        if active_rows:
+                            sconn.executemany(
+                                "INSERT INTO shield_active_feeds (id, name, url) VALUES (?, ?, ?)",
+                                [(int(f["id"]), f.get("name") or derive_name_from_url(f["url"]), f["url"])
+                                 for f in active_rows],
+                            )
+                            group_rows = []
+                            assignments = active_feed_groups or {}
+                            for feed in active_rows:
+                                fid = int(feed["id"])
+                                group_ids = assignments.get(fid) or {1}
+                                group_rows.extend((fid, int(gid)) for gid in sorted(group_ids))
+                            sconn.executemany(
+                                "INSERT INTO shield_active_feed_groups (source_id, group_id) VALUES (?, ?)",
+                                group_rows,
+                            )
+                        sconn.execute(
+                            "INSERT OR REPLACE INTO dns_settings (key, value) VALUES ('blocklist_active_groups_initialized', '1')"
+                        )
+                        if active_cache_generation:
+                            sconn.execute(
+                                "INSERT OR REPLACE INTO dns_settings (key, value) VALUES ('blocklist_active_generation', ?)",
+                                (active_cache_generation,),
+                            )
 
         global _SHIELD_MEM_SNAPSHOT
         with _MEM_CACHE_LOCK:
             _SHIELD_MEM_SNAPSHOT = _ShieldMemorySnapshot(
                 self.shield_db_path, True, master_domains, tuple(feed_sets)
             )
+        if active_cache_generation:
+            self._active_cache_generation = active_cache_generation
+            self._cleanup_active_feed_cache_generations(active_cache_generation)
 
         return time.perf_counter() - t_db
 
@@ -1783,6 +2177,14 @@ class BlocklistManager:
                     "SELECT id, name, url, is_builtin FROM blocklist_sources WHERE enabled = 1 ORDER BY id ASC"
                 ).fetchall()
             ]
+            staged_group_rows = conn.execute(
+                "SELECT source_id, group_id FROM blocklist_source_groups ORDER BY source_id, group_id"
+            ).fetchall()
+        active_feed_groups = {}
+        for row in staged_group_rows:
+            active_feed_groups.setdefault(int(row[0]), set()).add(int(row[1]))
+        for source in sources:
+            active_feed_groups.setdefault(int(source["id"]), {1})
 
         total_sources = len(sources)
         with _SHIELD_LOCK:
@@ -1801,6 +2203,8 @@ class BlocklistManager:
                 all_feeds = [dict(r) for r in conn.execute("SELECT * FROM blocklist_sources ORDER BY id ASC").fetchall()]
             empty_domains = set()
             previous_total, added, removed, unchanged = self._count_rule_delta(empty_domains)
+            active_generation = uuid.uuid4().hex
+            os.makedirs(os.path.join(self.active_feed_cache_dir, active_generation), exist_ok=True)
             delta_detail = f"{added:,} added, {removed:,} removed, {unchanged:,} unchanged"
             with _SHIELD_LOCK:
                 _SHIELD_STATE["previous_rules"] = previous_total
@@ -1810,13 +2214,16 @@ class BlocklistManager:
                 _SHIELD_STATE["current_source"] = ""
                 _SHIELD_STATE["status_detail"] = f"Comparing active and compiled Shield rules: {delta_detail}"
             _append_log(f"Rule change summary: {delta_detail} (previously {previous_total:,}, now 0).")
-            db_sec = self._atomic_swap_shield_state(empty_domains, [], feeds_snapshot=all_feeds)
+            db_sec = self._atomic_swap_shield_state(
+                empty_domains, [], feeds_snapshot=all_feeds, active_feed_groups={},
+                active_cache_generation=active_generation,
+            )
             with _SHIELD_LOCK:
                 _SHIELD_STATE["status"] = "healthy"
                 _SHIELD_STATE["status_label"] = "Healthy"
                 _SHIELD_STATE["status_detail"] = f"0 active lists | Rule changes: {delta_detail}"
                 _SHIELD_STATE["rules_parsed"] = 0
-            _append_log(f"Atomic Shield swap complete in {db_sec:.2f}s — 0 rules active; {added:,} added, {removed:,} removed.")
+            _append_log(f"Atomic Shield swap complete in {db_sec:.2f}s — 0 rules active across target groups; {added:,} added, {removed:,} removed.")
             return 0
 
         # Use 2 threads max on Raspberry Pi so background downloads/parsing never starve the main event loop
@@ -1846,14 +2253,14 @@ class BlocklistManager:
                     if from_cache:
                         cached_hit_count += 1
 
-                    feed_results.append(res)
-
                     if cnt == 0:
                         warn_msg = f"{res['name']} returned 0 valid domains"
                         warnings.append(warn_msg)
-                        source_updates.append((res["id"], res["name"], res["name_updated"], 0, now, "Parsed 0 valid domains"))
+                        failed_count += 1
+                        source_updates.append((res["id"], res["name"], False, None, now, "Parsed 0 valid domains"))
                         _append_log(f"WARNING: \"{res['name']}\" parsed 0 valid domains ({res['elapsed']:.2f}s)")
                     else:
+                        feed_results.append(res)
                         tag = "disk cache" if from_cache else "downloaded & cached"
                         source_updates.append((res["id"], res["name"], res["name_updated"], cnt, now, ""))
                         _append_log(f"Loaded \"{res['name']}\" [{tag}] -> {cnt:,} domains ({res['elapsed']:.2f}s)")
@@ -1870,6 +2277,30 @@ class BlocklistManager:
                     _SHIELD_STATE["sources_done"] = done_count
                     _SHIELD_STATE["current_source"] = fallback_label
 
+        if failed_count:
+            with closing(self._get_conn()) as conn:
+                with conn:
+                    for sid, _name, _name_upd, cnt, _ts, err_str in source_updates:
+                        if cnt is None:
+                            conn.execute(
+                                "UPDATE blocklist_sources SET last_error = ? WHERE id = ?",
+                                (err_str, sid),
+                            )
+            failure_detail = "; ".join(warnings)
+            with _SHIELD_LOCK:
+                _SHIELD_STATE["warnings"] = warnings
+                _SHIELD_STATE["status"] = "error"
+                _SHIELD_STATE["status_label"] = "Sync Aborted"
+                _SHIELD_STATE["status_detail"] = (
+                    f"{failed_count} of {total_sources} feeds failed; the previously active Shield snapshot remains in use. "
+                    f"{failure_detail}"
+                )
+                _SHIELD_STATE["last_error"] = failure_detail
+            _append_log(
+                f"ERROR: Sync aborted because {failed_count} feed(s) failed; the active Shield snapshot was not changed."
+            )
+            raise RuntimeError(f"{failed_count} blocklist feed(s) failed; active Shield snapshot was kept")
+
         # Fast C-level Set Union (`master_domains.update(...)`) & Whitelist Subtraction (`master_domains -= whitelist`)
         t_union = time.perf_counter()
         feed_results.sort(key=lambda r: int(r["id"]))
@@ -1884,7 +2315,8 @@ class BlocklistManager:
             if whitelist_set:
                 dom_set = dom_set - whitelist_set
             master_domains.update(dom_set)
-            feed_sets.append((res["name"], dom_set))
+            group_ids = frozenset(active_feed_groups.get(int(res["id"])) or {1})
+            feed_sets.append((res["name"], group_ids, dom_set))
 
         unique_total = len(master_domains)
         union_elapsed = time.perf_counter() - t_union
@@ -1934,7 +2366,34 @@ class BlocklistManager:
                 conn.execute("UPDATE blocklist_sources SET rule_count = 0, domain_count = 0, last_error = '' WHERE enabled = 0;")
             all_feeds = [dict(r) for r in conn.execute("SELECT * FROM blocklist_sources ORDER BY id ASC").fetchall()]
 
-        db_elapsed = self._atomic_swap_shield_state(master_domains, feed_sets, feeds_snapshot=all_feeds)
+        # Prepare a complete immutable cache generation before publishing its pointer.
+        # A crash here leaves the old generation active and only an orphan directory.
+        active_generation = uuid.uuid4().hex
+        os.makedirs(os.path.join(self.active_feed_cache_dir, active_generation), exist_ok=True)
+        for res in feed_results:
+            _raw_domains, cache_meta = self._load_feed_cache(
+                res["id"], expected_url=res["url"]
+            )
+            cache_saved = self._save_feed_cache(
+                res["id"], res["url"], res["name"], res["domains"],
+                etag=(cache_meta or {}).get("etag", ""),
+                last_modified=(cache_meta or {}).get("last_modified", ""),
+                active=True, generation=active_generation,
+            )
+            if not cache_saved:
+                raise RuntimeError(
+                    f"Could not save active cache for {res['name']}; the previous Shield snapshot remains active"
+                )
+
+        db_elapsed = self._atomic_swap_shield_state(
+            master_domains, feed_sets, feeds_snapshot=all_feeds, active_feed_groups=active_feed_groups,
+            active_cache_generation=active_generation,
+        )
+        active_ids = {int(feed["id"]) for feed in all_feeds}
+        for filename in os.listdir(self.feed_cache_dir):
+            match = re.fullmatch(r"feed_(\d+)\.domains", filename)
+            if match and int(match.group(1)) not in active_ids:
+                self._remove_feed_cache_files(int(match.group(1)))
         total_elapsed = time.perf_counter() - t_start
 
         with _SHIELD_LOCK:
@@ -1958,6 +2417,6 @@ class BlocklistManager:
 
         _append_log(
             f"Atomic Shield swap complete in {db_elapsed:.2f}s (total {total_elapsed:.2f}s) — "
-            f"{unique_total:,} unique Shield rules active; {added:,} added, {removed:,} removed."
+            f"{unique_total:,} unique Shield rules across target groups active; {added:,} added, {removed:,} removed."
         )
         return unique_total

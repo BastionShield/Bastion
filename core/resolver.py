@@ -916,6 +916,57 @@ class Resolver:
             self._schedule_background_geo_verification()
         return True, self.get_dns_settings()
 
+    def save_ai_blocklist_group_ids(self, raw_group_ids):
+        """Validate and persist the whole AI Blocklist target scope."""
+        if not isinstance(raw_group_ids, (list, tuple, set)):
+            return False, "AI Blocklist target groups must be supplied as a list"
+        try:
+            valid_groups = self.client_manager.get_all_groups()
+            valid_ids = {int(group["id"]) for group in valid_groups}
+        except Exception:
+            return False, "Could not validate available client groups"
+        all_group_id = int(getattr(self.client_manager, "all_group_id", 1) or 1)
+        normalized = set()
+        for raw_gid in raw_group_ids:
+            if isinstance(raw_gid, bool):
+                return False, "Target group IDs must be valid group IDs"
+            if isinstance(raw_gid, float) and not raw_gid.is_integer():
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if isinstance(raw_gid, str) and not raw_gid.strip().isdigit():
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            try:
+                gid = int(raw_gid)
+            except (TypeError, ValueError):
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if gid < 1:
+                return False, f"Invalid target group ID: {raw_gid!r}"
+            if gid not in valid_ids:
+                return False, f"Target group {gid} no longer exists. Refresh the page and try again."
+            normalized.add(gid)
+        if not normalized:
+            normalized = {all_group_id}
+        elif all_group_id in normalized:
+            normalized = {all_group_id}
+        normalized_list = sorted(normalized)
+        try:
+            with closing(self._get_shield_conn()) as conn, conn:
+                self._ensure_dns_settings_table(conn)
+                conn.execute(
+                    "INSERT OR REPLACE INTO dns_settings (key, value) VALUES (?, ?)",
+                    ("ai_blocklist_group_ids", json.dumps(normalized_list)),
+                )
+        except Exception as exc:
+            logger.error("Failed saving AI Blocklist target groups: %s", exc)
+            return False, "Could not save AI Blocklist target groups to shield.db"
+        with self._settings_lock:
+            self.dns_settings["ai_blocklist_group_ids"] = normalized_list
+        return True, normalized_list
+
+    def get_ai_blocklist_group_ids(self):
+        with self._settings_lock:
+            group_ids = self.dns_settings.get("ai_blocklist_group_ids") or [1]
+            return list(group_ids)
+
     # ---- In-Memory DNS Wire Cache & Per-Client QPS Rate Limiter ----
     def get_cache_stats(self):
         with self._dns_cache_lock:
@@ -1224,7 +1275,7 @@ class Resolver:
             if rcode not in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
                 return
 
-            min_ttl = max(0, int(self.dns_settings.get("cache_min_ttl", 60)))
+            min_ttl = max(0, int(self.dns_settings.get("cache_min_ttl", 0)))
             max_ttl = max(min_ttl, int(self.dns_settings.get("cache_max_ttl", 86400)))
             max_entries = max(100, int(self.dns_settings.get("cache_max_entries") or 10000))
 
@@ -1339,7 +1390,7 @@ class Resolver:
                         self._cache_hits += 1
                         self._dns_wire_cache.move_to_end(cache_key)
                         return self._render_cached_dns_wire(entry, raw_wire, now)
-                    elif self.dns_settings.get("optimistic_cache", True):
+                    elif self.dns_settings.get("optimistic_cache", False):
                         self._cache_hits += 1
                         self._optimistic_hits += 1
                         if not entry.get("refreshing"):
@@ -1428,6 +1479,7 @@ class Resolver:
             group_names_by_id=group_names_by_id,
             ai_enabled=ai_enabled,
             get_cached_verdict_fn=self._get_cached_verdict_fast,
+            ai_blocklist_group_ids=self.get_ai_blocklist_group_ids(),
         )
 
         self._queue_log(norm_ip, domain, qtype, action, category, blocklist_label)

@@ -96,6 +96,18 @@ class PolicyPrecedenceTests(unittest.TestCase):
         self.assertEqual(result[2], "Ad/Tracker")
         get_verdict.assert_not_called()
 
+    def test_shield_lookup_receives_all_client_group_memberships(self):
+        groups = {2, 3}
+        self.engine.blocklist_manager.get_block_source.return_value = "Group Feed"
+        result = self.engine.evaluate_query_policy(
+            norm_ip="192.168.1.5", domain="example.test", qtype="A", active_group_ids=groups,
+            group_names_by_id={2: "IoT", 3: "Trusted"}, ai_enabled=False, get_cached_verdict_fn=None,
+        )
+        self.assertEqual(result[3], "Group Feed")
+        self.engine.blocklist_manager.get_block_source.assert_called_once_with(
+            "example.test", active_group_ids=groups
+        )
+
 
 class EmergencyLockTests(unittest.TestCase):
     def test_lock_expires_at_deadline_and_persists_in_temp_database(self):

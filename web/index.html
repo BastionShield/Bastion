@@ -365,7 +365,7 @@
       </div>
     </div>
     <div class="sw">
-      <button class="btn dan" id="flushAiBtn">Flush AI Blocklist</button>
+      <button class="btn dan" id="purgeAiBtn">Purge AI Blocklist</button>
     </div>
   </header>
   <p class="tab-description-header">Tune Bastion's local heuristic and AI domain classification thresholds to catch newly generated tracking, telemetry, and algorithmic domains in real time.</p>
@@ -430,19 +430,19 @@
         <div class="preset-grid" id="upPresetsGrid">
           <div class="preset-card on" data-preset="cloudflare">
             <div class="p-info"><b>Cloudflare</b><small>1.1.1.1 / 1.0.0.1</small></div>
-            <button type="button" class="tg" role="switch" aria-checked="true" tabindex="-1"></button>
+            <button type="button" class="tg" role="switch" aria-checked="true" aria-label="Use Cloudflare upstream"></button>
           </div>
           <div class="preset-card" data-preset="quad9">
             <div class="p-info"><b>Quad9</b><small>9.9.9.9 / 149.112.112.112</small></div>
-            <button type="button" class="tg" role="switch" aria-checked="false" tabindex="-1"></button>
+            <button type="button" class="tg" role="switch" aria-checked="false" aria-label="Use Quad9 upstream"></button>
           </div>
           <div class="preset-card on" data-preset="google">
             <div class="p-info"><b>Google</b><small>8.8.8.8 / 8.8.4.4</small></div>
-            <button type="button" class="tg" role="switch" aria-checked="true" tabindex="-1"></button>
+            <button type="button" class="tg" role="switch" aria-checked="true" aria-label="Use Google upstream"></button>
           </div>
           <div class="preset-card" data-preset="opendns">
             <div class="p-info"><b>OpenDNS</b><small>208.67.222.222</small></div>
-            <button type="button" class="tg" role="switch" aria-checked="false" tabindex="-1"></button>
+            <button type="button" class="tg" role="switch" aria-checked="false" aria-label="Use OpenDNS upstream"></button>
           </div>
         </div>
       </div>
@@ -531,7 +531,7 @@
           <b>Optimistic Caching</b>
           <small>Serve expired entries immediately while refreshing asynchronously</small>
         </div>
-        <button type="button" class="tg" id="optimisticCacheBtn" role="switch" aria-checked="true"></button>
+        <button type="button" class="tg" id="optimisticCacheBtn" role="switch" aria-checked="false"></button>
       </div>
 
       <div class="set-cols-3">
@@ -541,7 +541,7 @@
         </div>
         <div class="set-row">
           <label class="lbl" for="cacheMinTtl">Min TTL (sec)</label>
-          <input id="cacheMinTtl" type="number" min="0" max="86400" value="60" class="mono">
+          <input id="cacheMinTtl" type="number" min="0" max="86400" value="0" class="mono">
         </div>
         <div class="set-row">
           <label class="lbl" for="cacheMaxTtl">Max TTL (sec)</label>
@@ -884,17 +884,17 @@
   </div>
 </div>
 
-<!-- Flush AI Blocklist Modal -->
-<div class="modal-backdrop" id="flushModal" role="dialog" aria-modal="true" aria-labelledby="flushModalTitle" hidden>
+<!-- Purge AI Blocklist Modal -->
+<div class="modal-backdrop" id="purgeModal" role="dialog" aria-modal="true" aria-labelledby="purgeModalTitle" hidden>
   <div class="modal-card">
-    <h3 id="flushModalTitle">
+    <h3 id="purgeModalTitle">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-      <span>Flush AI Blocklist?</span>
+      <span>Purge AI Blocklist?</span>
     </h3>
-    <p>This will permanently remove all cached AI domain and wildcard rules, forcing the AI Engine to re-evaluate uncategorized domains from scratch. This action cannot be undone.</p>
+    <p>This permanently removes all stored AI domain and wildcard verdicts. The AI Engine can classify eligible unfamiliar domains again later. This does not clear query history, curated feeds, or custom rules.</p>
     <div class="modal-actions">
-      <button class="btn" id="flushCancelBtn">Cancel</button>
-      <button class="btn dan-solid" id="flushConfirmBtn">Flush Blocklist</button>
+      <button class="btn" id="purgeCancelBtn">Cancel</button>
+      <button class="btn dan-solid" id="purgeConfirmBtn">Purge Blocklist</button>
     </div>
   </div>
 </div>

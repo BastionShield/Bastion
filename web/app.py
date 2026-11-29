@@ -190,7 +190,13 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         db_key = os.path.abspath(self._resolve_db_path())
         with _SCHEMA_INIT_LOCK:
             if db_key in _INITIALIZED_CACHE_DBS:
-                return
+                table = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='whitelist_entries'"
+                ).fetchone()
+                if table:
+                    return
+                _INITIALIZED_CACHE_DBS.discard(db_key)
+            had_transaction = conn.in_transaction
 
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS system_state (
@@ -381,6 +387,10 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             ensure_query_action_schema(conn)
             ensure_query_history_indexes(conn)
 
+            # Some callers only close their connection. Commit our own schema
+            # transaction before caching it, while preserving caller transactions.
+            if not had_transaction:
+                conn.commit()
             _INITIALIZED_CACHE_DBS.add(db_key)
 
     def _read_experimental_ai_config(self):
@@ -429,6 +439,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     )
         except Exception as e:
             logger.error("Failed persisting experimental AI settings to shield.db: %s", e)
+            raise RuntimeError("Could not save Experimental AI settings to shield.db") from e
 
         if app and hasattr(app, "engine") and app.engine:
             app.engine.configure_runtime(
@@ -1869,7 +1880,10 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
 
     def handle_groups_action(self, d):
         cm = self._get_client_manager()
+        app = self._app()
         action = (d.get("action") or "create").strip().lower()
+        feed_assignment_changes = []
+        ai_blocklist_group_change = None
 
         if action == "create":
             ok, res = cm.create_group(
@@ -1891,9 +1905,38 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             gid = d.get("id") or d.get("group_id")
             if not gid:
                 return self._send_json({"status": "error", "message": "Missing group id"}, 400)
+            with cm._lock:
+                resolved_gid = cm.resolve_group_id_locked(gid)
             ok, res = cm.delete_group(gid)
             if not ok:
                 return self._send_json({"status": "error", "message": res}, 400)
+            feed_assignment_changes = self._get_blocklist_manager().remove_group_from_staged_assignments(
+                resolved_gid, [group["id"] for group in cm.get_all_groups()]
+            )
+            if app and getattr(app, "resolver", None):
+                current_scope = app.resolver.get_ai_blocklist_group_ids()
+                remaining_ids = {int(group["id"]) for group in cm.get_all_groups()}
+                next_scope = []
+                for raw_group_id in current_scope:
+                    try:
+                        group_id = int(raw_group_id)
+                    except (TypeError, ValueError):
+                        continue
+                    if group_id in remaining_ids and group_id not in next_scope:
+                        next_scope.append(group_id)
+                fallback_to_all = not next_scope
+                if fallback_to_all:
+                    next_scope = [int(getattr(cm, "all_group_id", 1) or 1)]
+                if set(next_scope) != set(current_scope):
+                    saved, result = app.resolver.save_ai_blocklist_group_ids(next_scope)
+                    if saved:
+                        ai_blocklist_group_change = {
+                            "group_ids": result,
+                            "fallback_to_all": fallback_to_all,
+                        }
+                    else:
+                        logger.error("Could not update AI Blocklist scope after deleting group %s: %s", resolved_gid, result)
+                        ai_blocklist_group_change = {"error": result}
             self._sync_custom_rules_db_and_guards()
         else:
             return self._send_json({"status": "error", "message": "Unknown group action"}, 400)
@@ -1905,7 +1948,9 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             "status": "success",
             "groups": cm.get_all_groups(),
             "clients": all_c,
-            "client_map": enriched_map
+            "client_map": enriched_map,
+            "feed_assignment_changes": feed_assignment_changes,
+            "ai_blocklist_group_change": ai_blocklist_group_change,
         })
 
     def serve_client_traffic_api(self, identifier):
@@ -2546,6 +2591,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
 
         prot = self._get_protection_state(fast_in_memory=True)
         exp_cfg = self._read_experimental_ai_config()
+        prot["ai_enabled"] = bool(exp_cfg["ai_enabled"])
         shield_status = bm.get_update_status()
         cache_stats = app.resolver.get_cache_stats() if (app and hasattr(app, "resolver")) else {
             "size": 0, "max_entries": 10000, "hits": 0, "misses": 0, "optimistic_hits": 0, "hit_rate": 0.0
@@ -2793,10 +2839,12 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
 
     def serve_blocklists_api(self):
         bm = self._get_blocklist_manager()
+        cm = self._get_client_manager()
         all_sources = bm.get_sources()
         shield_status = bm.get_update_status()
         self._send_json({
             "sources": all_sources,
+            "groups": cm.get_all_groups(),
             "curated": [s for s in all_sources if s.get("is_builtin")],
             "custom": [s for s in all_sources if not s.get("is_builtin")],
             "total_rules": bm.get_total_rules(),
@@ -2809,6 +2857,11 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
     def handle_blocklist_action(self, d):
         a = (d.get("action") or "").strip().lower()
         bm = self._get_blocklist_manager()
+        if a not in ("sync", "update", "force_refresh") and bm.get_update_status().get("updating"):
+            return self._send_json({
+                "status": "error",
+                "message": "Shield is updating. Wait for the update to finish before changing blocklist settings.",
+            }, 409)
 
         if a == "auto_update":
             try:
@@ -2866,6 +2919,39 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 "pending_changes": status.get("pending_changes", 0),
                 "shield": status,
                 "gravity": status
+            })
+        elif a in ("set_groups", "target_groups"):
+            try:
+                src_id = int(d.get("id"))
+            except (TypeError, ValueError):
+                return self._send_json({"status": "error", "message": "A valid feed ID is required"}, 400)
+            groups = self._get_client_manager().get_all_groups()
+            ok, result = bm.set_source_groups_staged(
+                src_id, d.get("target_group_ids"), [group["id"] for group in groups]
+            )
+            if not ok:
+                return self._send_json({"status": "error", "message": result}, 400)
+            all_sources = bm.get_sources()
+            status = bm.get_update_status()
+            self._send_json({
+                "status": "success",
+                "message": (
+                    "Target groups are unchanged."
+                    if not result.get("changed")
+                    else (
+                        "Target groups saved as a staged change. They take effect after Sync Shield completes."
+                        if result.get("pending_sync")
+                        else "Target groups saved. This feed is disabled, so no sync is needed until you enable it."
+                    )
+                ),
+                "sources": all_sources,
+                "groups": groups,
+                "curated": [s for s in all_sources if s.get("is_builtin")],
+                "custom": [s for s in all_sources if not s.get("is_builtin")],
+                "total_rules": bm.get_total_rules(),
+                "pending_changes": status.get("pending_changes", 0),
+                "shield": status,
+                "gravity": status,
             })
         elif a == "toggle":
             enabled = int(bool(d.get("enabled")))
@@ -2980,6 +3066,11 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
 
     def serve_verdicts_api(self):
         try:
+            app = self._app()
+            cm = self._get_client_manager()
+            ai_group_ids = [1]
+            if app and getattr(app, "resolver", None):
+                ai_group_ids = app.resolver.get_ai_blocklist_group_ids()
             with closing(self._get_conn()) as conn:
                 self._ensure_state_tables(conn)
                 rows = conn.execute(
@@ -2994,7 +3085,11 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     d["type"] = "Wildcard" if (d.get("domain") or "").startswith("*.") else "Exact"
                     d["enabled"] = bool(d["enabled"])
                     out.append(d)
-            self._send_json({"verdicts": out})
+            self._send_json({
+                "verdicts": out,
+                "target_group_ids": ai_group_ids,
+                "groups": cm.get_all_groups(),
+            })
         except Exception as e:
             logger.error("Error serving verdicts API: %s", e)
             self._send_json({"verdicts": [], "error": str(e)})
@@ -3052,6 +3147,19 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
     def handle_verdict_action(self, d):
         app = self._app()
         a = d.get("action")
+        if a in ("set_target_groups", "set_groups"):
+            if not app or not getattr(app, "resolver", None):
+                return self._send_json({"status": "error", "message": "AI Blocklist group settings are unavailable"}, 503)
+            saved, result = app.resolver.save_ai_blocklist_group_ids(d.get("group_ids"))
+            if not saved:
+                return self._send_json({"status": "error", "message": result}, 400)
+            self._send_json({
+                "status": "success",
+                "target_group_ids": result,
+                "groups": self._get_client_manager().get_all_groups(),
+                "message": "AI Blocklist target groups saved and applied immediately.",
+            })
+            return
         dom = (d.get("domain") or "").strip().lower().rstrip(".")
         cat = (d.get("category") or "").strip().lower()
         src = (d.get("source") or "Allowed via Experimental AI").strip()
@@ -3080,7 +3188,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     self._set_custom_rule_entry(dom, rule_action="allow", source=src, group_ids=[1])
                 elif a == "delete" and dom:
                     conn.execute("DELETE FROM verdicts WHERE domain = ?", (dom,))
-                elif a == "flush_verdicts":
+                elif a in ("purge_verdicts", "flush_verdicts"):
                     conn.execute("DELETE FROM verdicts")
                 elif a == "clear_history":
                     conn.execute("DELETE FROM query_history")

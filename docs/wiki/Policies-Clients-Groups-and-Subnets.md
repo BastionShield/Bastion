@@ -8,6 +8,8 @@ Clients with no DNS activity for more than seven days appear in the **Dormant De
 
 The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against the client-level rules and applicable group rules. Removing a client from a custom group changes which group policies it inherits; it does not disconnect the device.
 
+Blocklist feed targeting is group-scoped as well. In **Blocklists → Target Groups**, a feed may target **All** or one or more custom groups; Bastion does not assign feeds directly to individual clients. Clients in multiple groups receive the union of feeds assigned to those groups. **All** is the default and minimum selection. Feed target changes remain staged until **Sync Shield** succeeds. If you delete a group used by a feed, Bastion removes that target; if it was the last target, the feed is staged for **All** and the UI reports that fallback. See [Filtering and Blocklists](Filtering-and-Blocklists.md) for the editor and sync behavior.
+
 ## Service policies
 
 Open **Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.

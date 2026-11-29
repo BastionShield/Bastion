@@ -9,9 +9,15 @@ let activePopoverMac = "";
 let activeRulePopoverPattern = "";
 let whitelistEntries = [];
 let aiVerdicts = [];
+let aiBlocklistGroupIds = [1];
+let aiBlocklistGroupDraftIds = [1];
+let aiBlocklistGroupEditorOpen = false;
 let expMounted = false;
 let expGeminiApiKeySet = false;
+let experimentalSettingsSavePending = false;
+let experimentalAiLastConfirmedAt = -Infinity;
 let timedServicePolicies = [];
+const pendingGroupServiceToggles = new Set();
 const DORMANT_CLIENT_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 function getServiceTimePolicy(scopeType, scopeId, serviceId) {
@@ -418,33 +424,37 @@ const grpPop = byId("grpPop");
 
 function openGroupPopover(anchorBtn, mac) {
   if (!grpPop || !mac) return;
+  if (!grpPop.hidden && activePopoverMac === mac) {
+    closeGroupPopover();
+    return;
+  }
   if (byId("ruleGrpPop")) byId("ruleGrpPop").hidden = true;
   if (byId("qwPop")) byId("qwPop").hidden = true;
 
   activePopoverMac = mac;
-  const cObj = findClientByMac(mac);
-  const assignedSet = new Set(
-    cObj && Array.isArray(cObj.group_ids)
-      ? cObj.group_ids.map(Number)
-      : (cObj && Array.isArray(cObj.groups) ? cObj.groups.map(g => Number(g.id)) : [1])
-  );
+  const cObj = activeInspectedClient?.mac_address === mac ? activeInspectedClient : findClientByMac(mac);
+  const assignedSet = new Set(getClientAssignedGroupIds(cObj));
 
   const disp = (cObj && (cObj.display_name || cObj.last_ip)) || mac;
   let html = `<div class="grp-pop-head">
     <span>Assign Groups</span>
     <span class="mono" style="font-size:10px;color:var(--accent)">${esc(disp)}</span>
+    <button type="button" class="grp-pop-close" data-close-client-grps aria-label="Close group assignments" title="Close">×</button>
   </div>`;
 
   for (const g of groupsList) {
     const gid = Number(g.id);
     const isChecked = assignedSet.has(gid);
+    const isCustom = !g.is_builtin && String(g.name || "").toLowerCase() !== "all";
+    const isSoleMember = isCustom && isChecked && Number(g.member_count || 0) <= 1;
+    const soleMemberTitle = isSoleMember ? ` title="Cannot remove the last client from ${esc(g.name)}"` : "";
     html += `<label class="grp-pop-item">
-      <input type="checkbox" data-pop-gid="${gid}" ${isChecked ? "checked" : ""}>
-      <span>${esc(g.name)}</span>
+      <input type="checkbox" data-pop-gid="${gid}" ${isChecked ? "checked" : ""} ${isSoleMember ? "disabled" : ""}${soleMemberTitle}>
+      <span${soleMemberTitle}>${esc(g.name)}</span>
       <span class="mono" style="margin-left:auto;font-size:10px;color:var(--mut)">${g.is_builtin ? "Default" : (g.member_count || 0)}</span>
     </label>`;
   }
-  html += `<div class="grp-pop-hint">Unchecking all custom groups automatically assigns "All".</div>`;
+  html += `<div class="grp-pop-hint">Keep at least one group selected; clearing all selections restores "All". A custom group must also keep at least one client.</div>`;
 
   grpPop.innerHTML = html;
   grpPop.hidden = false;
@@ -455,26 +465,58 @@ function openGroupPopover(anchorBtn, mac) {
   grpPop.style.top = (rect.bottom + 220 > innerHeight ? Math.max(10, rect.top - 190) : rect.bottom + 6) + "px";
 }
 
-on(grpPop, "click", e => e.stopPropagation());
+function closeGroupPopover() {
+  if (!grpPop) return;
+  grpPop.hidden = true;
+  activePopoverMac = "";
+}
+
+on(grpPop, "click", e => {
+  e.stopPropagation();
+  if (e.target.closest("[data-close-client-grps]")) closeGroupPopover();
+});
+on(document, "pointerdown", e => {
+  if (grpPop?.hidden) return;
+  if (e.target.closest("#grpPop, [data-open-grp-pop]")) return;
+  closeGroupPopover();
+});
+on(document, "keydown", e => {
+  if (e.key === "Escape" && grpPop && !grpPop.hidden) closeGroupPopover();
+});
 on(grpPop, "change", async e => {
   const cb = e.target.closest("input[data-pop-gid]");
   if (!cb || !activePopoverMac) return;
+  const targetMac = activePopoverMac;
   const gid = Number(cb.dataset.popGid);
+  if (!grpPop.querySelector("input[data-pop-gid]:checked")) {
+    const allGroupId = Number((groupsList || []).find(group => String(group.name || "").toLowerCase() === "all" || (group.is_builtin && Number(group.id) === 1))?.id || 1);
+    const allInput = [...grpPop.querySelectorAll("input[data-pop-gid]")]
+      .find(input => Number(input.dataset.popGid) === allGroupId);
+    if (allInput) allInput.checked = true;
+  }
   try {
     const d = await api("/api/clients", {
       action: "toggle_group",
-      mac_address: activePopoverMac,
+      mac_address: targetMac,
       group_id: gid
     });
     if (Array.isArray(d.clients)) clientsList = d.clients;
     if (Array.isArray(d.groups) && d.groups.length) groupsList = d.groups;
     if (d.client_map && typeof d.client_map === "object") clientMap = d.client_map;
+    const savedGroupIds = new Set((d.client?.group_ids || [1]).map(Number));
+    grpPop.querySelectorAll("input[data-pop-gid]").forEach(input => {
+      input.checked = savedGroupIds.has(Number(input.dataset.popGid));
+    });
     renderGroupsBar();
     renderClientsTable();
     if (d.client && activeInspectedClient && (activeInspectedClient.mac_address === d.client.mac_address || activeInspectedClient.last_ip === d.client.last_ip)) {
       renderInspectorHeader(d.client, inspectorQueries.length, inspectorQueries.filter(q => String(q.action).includes("block")).length);
     }
   } catch (err) {
+    const savedGroupIds = new Set((findClientByMac(targetMac)?.group_ids || [1]).map(Number));
+    grpPop.querySelectorAll("input[data-pop-gid]").forEach(input => {
+      input.checked = savedGroupIds.has(Number(input.dataset.popGid));
+    });
     toast(err.message || "Failed to update group assignment");
   }
 });
@@ -727,7 +769,27 @@ on(byId("delGrpConfirmBtn"), "click", async () => {
     renderGroupsBar();
     renderClientsTable();
     if (isPolicyViewActive()) loadWhitelist();
-    toast(`Deleted group "${pendingDeleteGroupName}"`);
+    const feedChanges = Array.isArray(d.feed_assignment_changes) ? d.feed_assignment_changes : [];
+    const movedToAll = feedChanges.filter(change => change.fallback_to_all).length;
+    const syncCount = feedChanges.filter(change => change.pending_sync).length;
+    const aiScopeChange = d.ai_blocklist_group_change;
+    const aiScopeNote = aiScopeChange?.fallback_to_all
+      ? " The AI Blocklist target was moved to All and is active immediately."
+      : aiScopeChange?.error
+        ? ` AI Blocklist target groups could not be updated: ${aiScopeChange.error}`
+        : aiScopeChange
+          ? " AI Blocklist target groups were updated and are active immediately."
+          : "";
+    if (feedChanges.length && syncCount) {
+      const fallbackMessage = movedToAll
+        ? ` ${movedToAll} feed${movedToAll === 1 ? " was" : "s were"} moved to All.`
+        : "";
+      toast(`Deleted group "${pendingDeleteGroupName}"; ${feedChanges.length} feed target${feedChanges.length === 1 ? " was" : "s were"} updated.${fallbackMessage} Sync Shield to apply active-feed changes.${aiScopeNote}`);
+    } else if (feedChanges.length) {
+      toast(`Deleted group "${pendingDeleteGroupName}". Disabled feed targets were updated; no sync is needed until those feeds are enabled.${aiScopeNote}`);
+    } else {
+      toast(`Deleted group "${pendingDeleteGroupName}".${aiScopeNote}`);
+    }
   } catch (err) {
     toast(err.message || "Failed to delete group");
   } finally {
@@ -956,6 +1018,10 @@ on(byId("svcGrid"), "click", async e => {
   const sid = card.dataset.svcId;
   const nextBlk = Number(card.dataset.svcNext) === 1;
   const gid = activePolicyGroupId || 1;
+  const pendingKey = `${gid}:${sid}`;
+  if (pendingGroupServiceToggles.has(pendingKey)) return;
+  pendingGroupServiceToggles.add(pendingKey);
+  card.setAttribute("aria-busy", "true");
 
   try {
     const d = await api(`/api/groups/${encodeURIComponent(gid)}/services`, {
@@ -976,6 +1042,9 @@ on(byId("svcGrid"), "click", async e => {
     toast(`${nextBlk ? "Blocked" : "Unblocked"} ${svcObj ? svcObj.name : sid} for group "${grpObj ? grpObj.name : gid}"`);
   } catch (err) {
     toast("Failed to update service policy");
+  } finally {
+    pendingGroupServiceToggles.delete(pendingKey);
+    card.removeAttribute("aria-busy");
   }
 });
 
@@ -1028,6 +1097,12 @@ on(byId("svcUnblockAllBtn"), "click", async () => {
 /* ---- Custom Domain Rules (`#tWhitelist` & Multi-Group Popover `#ruleGrpPop`) ---- */
 const ruleGrpPop = byId("ruleGrpPop");
 
+function closeRuleGroupPopover() {
+  if (!ruleGrpPop) return;
+  ruleGrpPop.hidden = true;
+  activeRulePopoverPattern = "";
+}
+
 function updateNewRuleGroupBtnLabel() {
   const lblEl = byId("nbGroupBtnLbl");
   if (!lblEl) return;
@@ -1043,11 +1118,16 @@ function updateNewRuleGroupBtnLabel() {
 
 function openRuleGroupPopover(anchorBtn, existingPattern = null) {
   if (!ruleGrpPop) return;
+  if (!ruleGrpPop.hidden && activeRulePopoverPattern === (existingPattern || "")) {
+    closeRuleGroupPopover();
+    return;
+  }
   if (byId("grpPop")) byId("grpPop").hidden = true;
   if (byId("qwPop")) byId("qwPop").hidden = true;
 
   activeRulePopoverPattern = existingPattern || "";
-  let selectedSet = new Set([1]);
+  const allGroupId = Number((groupsList || []).find(g => String(g.name || "").toLowerCase() === "all")?.id || 1);
+  let selectedSet = new Set([allGroupId]);
 
   if (existingPattern) {
     const entry = whitelistEntries.find(e => e.pattern === existingPattern);
@@ -1057,10 +1137,18 @@ function openRuleGroupPopover(anchorBtn, existingPattern = null) {
   } else {
     selectedSet = new Set(newRuleSelectedGroupIds.map(Number));
   }
+  const availableGroupIds = new Set((groupsList || []).map(g => Number(g.id)));
+  selectedSet = new Set([...selectedSet].filter(id => availableGroupIds.has(id)));
+  if (!selectedSet.size) selectedSet.add(allGroupId);
+  if (!activeRulePopoverPattern) {
+    newRuleSelectedGroupIds = [...selectedSet];
+    updateNewRuleGroupBtnLabel();
+  }
 
   let html = `<div class="grp-pop-head">
     <span>Target Client Groups</span>
     <span class="mono" style="font-size:10px;color:var(--accent)">${existingPattern ? esc(existingPattern) : "New Rule"}</span>
+    <button type="button" class="grp-pop-close" data-close-rule-grps aria-label="Close target groups">×</button>
   </div>`;
 
   for (const g of groupsList) {
@@ -1084,12 +1172,32 @@ on(byId("nbGroupBtn"), "click", e => {
   openRuleGroupPopover(e.currentTarget, null);
 });
 
-on(ruleGrpPop, "click", e => e.stopPropagation());
+on(ruleGrpPop, "click", e => {
+  e.stopPropagation();
+  if (e.target.closest("[data-close-rule-grps]")) closeRuleGroupPopover();
+});
+on(document, "click", e => {
+  if (ruleGrpPop?.hidden) return;
+  if (e.target.closest("#ruleGrpPop, [data-edit-rule-grps], #nbGroupBtn")) return;
+  closeRuleGroupPopover();
+});
+on(document, "keydown", e => {
+  if (e.key === "Escape" && ruleGrpPop && !ruleGrpPop.hidden) closeRuleGroupPopover();
+});
 on(ruleGrpPop, "change", async e => {
   const cb = e.target.closest("input[data-rule-pop-gid]");
   if (!cb) return;
-  const checkedGids = [...ruleGrpPop.querySelectorAll("input[data-rule-pop-gid]:checked")].map(x => Number(x.dataset.rulePopGid));
-  const finalGids = checkedGids.length ? checkedGids : [1];
+  let checkedInputs = [...ruleGrpPop.querySelectorAll("input[data-rule-pop-gid]:checked")];
+  if (!checkedInputs.length) {
+    const allGroupId = Number((groupsList || []).find(g => String(g.name || "").toLowerCase() === "all")?.id || 1);
+    const allInput = [...ruleGrpPop.querySelectorAll("input[data-rule-pop-gid]")]
+      .find(input => Number(input.dataset.rulePopGid) === allGroupId);
+    if (allInput) allInput.checked = true;
+    checkedInputs = allInput ? [allInput] : [];
+  }
+  const finalGids = checkedInputs.length
+    ? checkedInputs.map(input => Number(input.dataset.rulePopGid))
+    : [Number((groupsList || []).find(g => String(g.name || "").toLowerCase() === "all")?.id || 1)];
 
   if (!activeRulePopoverPattern) {
     newRuleSelectedGroupIds = finalGids;
@@ -1289,6 +1397,12 @@ on(byId("tWhitelist"), "click", async e => {
   const delBtn = e.target.closest("[data-del-rule]");
   if (!delBtn) return;
   const pat = delBtn.dataset.delRule;
+  const accepted = await confirmInApp({
+    title: "Remove domain rule?",
+    message: `Remove the Allow / Deny rule for "${pat}"?`,
+    confirmLabel: "Remove rule"
+  });
+  if (!accepted || !delBtn.isConnected) return;
   delBtn.disabled = true;
   try {
     const d = await api("/api/whitelist", {action: "remove", pattern: pat});
@@ -1422,17 +1536,24 @@ function mountExperimentalView() {
     aiFilterBar.insertBefore(search, anchor?.nextSibling || null);
     search.addEventListener("input", renderAiVerdictsTable);
   }
-  const flushButton = byId("flushAiBtn");
-  if (verdictsCard && flushButton && !byId("aiBlocklistHeading")) {
-    const oldActions = flushButton.parentElement;
+  const purgeButton = byId("purgeAiBtn");
+  if (verdictsCard && purgeButton && !byId("aiBlocklistHeading")) {
+    const oldActions = purgeButton.parentElement;
     const heading = document.createElement("div");
     heading.id = "aiBlocklistHeading";
     heading.className = "ai-blocklist-heading";
-    heading.innerHTML = "<h2>AI Blocklist</h2>";
-    heading.appendChild(flushButton);
+    heading.innerHTML = "<h2>AI Blocklist</h2><div class=\"ai-blocklist-heading-actions\"></div>";
+    heading.querySelector(".ai-blocklist-heading-actions").appendChild(purgeButton);
     verdictsCard.insertBefore(heading, verdictsCard.querySelector(".filter-bar"));
     if (oldActions?.classList.contains("sw") && !oldActions.children.length) oldActions.remove();
   }
+  if (verdictsCard && !byId("aiBlocklistScope")) {
+    const scope = document.createElement("div");
+    scope.id = "aiBlocklistScope";
+    scope.className = "ai-blocklist-scope";
+    byId("aiBlocklistHeading")?.insertAdjacentElement("afterend", scope);
+  }
+  renderAiBlocklistScope();
   if (verdictsCard && !byId("expCredentialCard")) {
     const credCard = document.createElement("div");
     credCard.id = "expCredentialCard";
@@ -1490,7 +1611,7 @@ function mountExperimentalView() {
         <div><b>What is sent</b><span>Google receives domain names in each classification batch and the sensitivity setting. Elevated-risk reviews can also send RDAP registration dates and registrar details plus certificate-transparency names to Gemini. The API key authenticates the request; it is not part of the prompt. Client IPs, device names, local query counts, and query timestamps stay local.</span></div>
         <div><b>What enters Domain Review</b><span>Only Gemini assessments marked medium or high risk appear in the review list. Low-risk and uncertain findings are left out. These risk labels are advisory; they do not automatically change DNS policy.</span></div>
       </div>
-      <p class="exp-explanation-foot">Use the verdict list below to review, allow, block, or remove AI verdicts. <b>Flush AI Blocklist</b> clears AI verdicts only; it does not clear query history, curated blocklists, or custom allow/deny rules.</p>`;
+      <p class="exp-explanation-foot">Use the verdict list below to review, allow, block, or remove AI verdicts. <b>Purge AI Blocklist</b> clears stored AI verdicts only; it does not clear query history, curated blocklists, or custom allow/deny rules.</p>`;
     guideAnchor.insertAdjacentElement("beforebegin", guide);
   }
 }
@@ -1520,6 +1641,88 @@ function updateExperimentalStatusBadge(keySet, enabled, lazyLoaded) {
   }
 }
 
+function renderAiBlocklistScope() {
+  const root = byId("aiBlocklistScope");
+  if (!root) return;
+  const groups = Array.isArray(groupsList) && groupsList.length ? groupsList : [{id: 1, name: "All", is_builtin: 1}];
+  const allGroup = groups.find(group => Number(group.id) === 1) || {id: 1, name: "All", is_builtin: 1};
+  const validIds = new Set(groups.map(group => Number(group.id)));
+  let selected = [...new Set((aiBlocklistGroupIds || [1]).map(Number).filter(id => validIds.has(id)))];
+  if (!selected.length || selected.includes(Number(allGroup.id))) selected = [Number(allGroup.id)];
+  aiBlocklistGroupIds = selected;
+  const names = selected.map(id => groups.find(group => Number(group.id) === id)?.name || "All");
+  const badges = names.map(name => `<span class="ai-group-badge">${esc(name)}</span>`).join("");
+  root.innerHTML = `<div class="ai-blocklist-scope-summary"><span class="muted">Target groups for the entire AI Blocklist</span><div class="ai-group-badges">${badges}</div><button type="button" class="btn sm" data-ai-groups-open>Edit groups</button></div>
+    ${aiBlocklistGroupEditorOpen ? `<div class="ai-group-editor" role="group" aria-label="AI Blocklist target groups">
+      <div class="ai-group-editor-head"><b>Apply AI Blocklist to groups</b><button type="button" class="bl-target-group-close" data-ai-groups-close aria-label="Close group editor" title="Close">×</button></div>
+      <div class="ai-group-options">${groups.map(group => `<label class="ai-group-option"><input type="checkbox" data-ai-group-id="${Number(group.id)}" ${aiBlocklistGroupDraftIds.includes(Number(group.id)) ? "checked" : ""}><span>${esc(group.name)}</span></label>`).join("")}</div>
+      <small>Choose one or more groups. If none are selected, All is restored. This applies immediately and does not require Sync Shield.</small>
+      <div class="ai-group-editor-actions"><button type="button" class="btn sm" data-ai-groups-cancel>Cancel</button><button type="button" class="btn sm pri" data-ai-groups-save>Save groups</button></div>
+    </div>` : ""}`;
+}
+
+on(document, "click", async e => {
+  if (e.target.closest("[data-ai-groups-open]")) {
+    aiBlocklistGroupDraftIds = [...(aiBlocklistGroupIds || [1])];
+    aiBlocklistGroupEditorOpen = !aiBlocklistGroupEditorOpen;
+    renderAiBlocklistScope();
+    return;
+  }
+  if (e.target.closest("[data-ai-groups-close], [data-ai-groups-cancel]")) {
+    aiBlocklistGroupEditorOpen = false;
+    renderAiBlocklistScope();
+    return;
+  }
+  const saveButton = e.target.closest("[data-ai-groups-save]");
+  if (saveButton) {
+    saveButton.disabled = true;
+    try {
+      const result = await api("/api/verdicts", {
+        action: "set_target_groups",
+        group_ids: aiBlocklistGroupDraftIds.length ? aiBlocklistGroupDraftIds : [1]
+      });
+      aiBlocklistGroupIds = Array.isArray(result.target_group_ids) ? result.target_group_ids.map(Number) : [1];
+      if (Array.isArray(result.groups) && result.groups.length) groupsList = result.groups;
+      aiBlocklistGroupEditorOpen = false;
+      renderAiBlocklistScope();
+      toast(result.message || "AI Blocklist target groups saved");
+    } catch (err) {
+      saveButton.disabled = false;
+      toast(err.message || "Could not save AI Blocklist target groups");
+    }
+  }
+});
+
+on(document, "change", e => {
+  const choice = e.target.closest("[data-ai-group-id]");
+  if (!choice || !aiBlocklistGroupEditorOpen) return;
+  const gid = Number(choice.dataset.aiGroupId);
+  const allId = Number((groupsList || []).find(group => Number(group.id) === 1)?.id || 1);
+  if (choice.checked) {
+    aiBlocklistGroupDraftIds = gid === allId
+      ? [allId]
+      : [...new Set([...aiBlocklistGroupDraftIds.filter(id => id !== allId), gid])];
+  } else {
+    aiBlocklistGroupDraftIds = aiBlocklistGroupDraftIds.filter(id => id !== gid);
+    if (!aiBlocklistGroupDraftIds.length) aiBlocklistGroupDraftIds = [allId];
+  }
+  renderAiBlocklistScope();
+});
+
+on(document, "pointerdown", e => {
+  if (!aiBlocklistGroupEditorOpen) return;
+  if (e.target.closest("#aiBlocklistScope")) return;
+  aiBlocklistGroupEditorOpen = false;
+  renderAiBlocklistScope();
+});
+
+on(document, "keydown", e => {
+  if (e.key === "Escape" && aiBlocklistGroupEditorOpen) {
+    aiBlocklistGroupEditorOpen = false;
+    renderAiBlocklistScope();
+  }
+});
+
 function bindExperimentalCardEvents() {
   on(byId("expToggleEyeBtn"), "click", () => {
     const inp = byId("expGeminiKeyIn");
@@ -1533,7 +1736,9 @@ function bindExperimentalCardEvents() {
   });
 
   on(byId("saveExpSettingsBtn"), "click", async () => {
+    if (experimentalSettingsSavePending) return;
     const btn = byId("saveExpSettingsBtn");
+    const aiSwitch = byId("aiTabSwitch");
     const keyVal = (byId("expGeminiKeyIn")?.value || "").trim();
     const modelVal = (byId("expModelIn")?.value || "gemini-3.5-flash-lite").trim();
     const aggVal = Number(byId("agg")?.value || 7);
@@ -1544,7 +1749,9 @@ function bindExperimentalCardEvents() {
       return toast("Enter a Gemini API Key before enabling Experimental AI");
     }
 
+    experimentalSettingsSavePending = true;
     if (btn) btn.disabled = true;
+    if (aiSwitch) aiSwitch.disabled = true;
     try {
       const payload = {
         ai_enabled: wantsEnabled,
@@ -1553,8 +1760,12 @@ function bindExperimentalCardEvents() {
       };
       if (keyVal) payload.gemini_api_key = keyVal;
       const res = await api("/api/experimental", payload);
+      if (Boolean(res.ai_enabled) !== wantsEnabled) {
+        throw new Error("Bastion did not confirm the requested Experimental AI state. The previous setting was kept.");
+      }
       if (byId("expGeminiKeyIn")) byId("expGeminiKeyIn").value = "";
       if (byId("model")) byId("model").value = modelVal;
+      experimentalAiLastConfirmedAt = performance.now();
       applyProtData(res);
       updateExperimentalStatusBadge(
         Boolean(res.gemini_api_key_set),
@@ -1575,9 +1786,18 @@ function bindExperimentalCardEvents() {
           : "Experimental settings saved (AI Dormant)"
       );
     } catch (err) {
+      const confirmedAiState = typeof prot !== "undefined" ? Boolean(prot.ai_enabled) : false;
+      if (aiSwitch) aiSwitch.setAttribute("aria-checked", confirmedAiState ? "true" : "false");
+      const label = byId("aiTabSwitchLbl");
+      if (label) {
+        label.textContent = confirmedAiState ? "Experimental AI Enabled" : "Experimental AI Disabled";
+        label.style.color = confirmedAiState ? "var(--c-ai)" : "var(--mut)";
+      }
       toast(err.message || "Failed to save Experimental settings");
     } finally {
       if (btn) btn.disabled = false;
+      if (aiSwitch) aiSwitch.disabled = false;
+      experimentalSettingsSavePending = false;
     }
   });
 
@@ -1593,6 +1813,7 @@ function bindExperimentalCardEvents() {
         byId("aiTabSwitchLbl").textContent = "Experimental AI Disabled";
         byId("aiTabSwitchLbl").style.color = "var(--mut)";
       }
+      experimentalAiLastConfirmedAt = performance.now();
       applyProtData(res);
       updateExperimentalStatusBadge(Boolean(res.gemini_api_key_set), Boolean(res.ai_enabled), Boolean(res.ai_lazy_loaded));
       if (typeof loadDomainReview === "function") await loadDomainReview();
@@ -1607,7 +1828,7 @@ function bindExperimentalCardEvents() {
 
 on(byId("aiTabSwitch"), "click", () => {
   const sw = byId("aiTabSwitch");
-  if (!sw) return;
+  if (!sw || experimentalSettingsSavePending) return;
   const curOn = sw.getAttribute("aria-checked") === "true";
   const nextOn = !curOn;
   const keyVal = (byId("expGeminiKeyIn")?.value || "").trim();
@@ -1802,6 +2023,11 @@ async function loadVerdicts({silent = false} = {}) {
   try {
     const d = await api("/api/verdicts");
     aiVerdicts = Array.isArray(d.verdicts) ? d.verdicts : [];
+    aiBlocklistGroupIds = Array.isArray(d.target_group_ids) && d.target_group_ids.length
+      ? d.target_group_ids.map(Number)
+      : [1];
+    if (Array.isArray(d.groups) && d.groups.length) groupsList = d.groups;
+    renderAiBlocklistScope();
 
     const domSel = byId("aiFilterDomain");
     const catSel = byId("aiFilterCat");
@@ -1872,20 +2098,20 @@ on(byId("agg"), "change", async e => {
   }
 });
 
-const flushModal = byId("flushModal");
-on(byId("flushAiBtn"), "click", () => { if (flushModal) flushModal.hidden = false; });
-on(byId("flushCancelBtn"), "click", () => { if (flushModal) flushModal.hidden = true; });
-on(flushModal, "click", e => { if (e.target === flushModal) flushModal.hidden = true; });
-on(byId("flushConfirmBtn"), "click", async () => {
-  const btn = byId("flushConfirmBtn");
+const purgeModal = byId("purgeModal");
+on(byId("purgeAiBtn"), "click", () => { if (purgeModal) purgeModal.hidden = false; });
+on(byId("purgeCancelBtn"), "click", () => { if (purgeModal) purgeModal.hidden = true; });
+on(purgeModal, "click", e => { if (e.target === purgeModal) purgeModal.hidden = true; });
+on(byId("purgeConfirmBtn"), "click", async () => {
+  const btn = byId("purgeConfirmBtn");
   if (btn) btn.disabled = true;
   try {
-    await api("/api/verdicts", {action: "flush_verdicts"});
-    if (flushModal) flushModal.hidden = true;
+    await api("/api/verdicts", {action: "purge_verdicts"});
+    if (purgeModal) purgeModal.hidden = true;
     loadVerdicts();
-    toast("Flushed AI Blocklist cache");
+    toast("Purged AI Blocklist");
   } catch (_) {
-    toast("Failed to flush AI blocklist");
+    toast("Failed to purge AI Blocklist");
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -1921,6 +2147,7 @@ function renderBlockingModeSegmented() {
 
 async function loadSettings(section = "all") {
   mountExperimentalView();
+  const settingsStartedAt = performance.now();
   try {
     const d = await api("/api/settings");
     if (Array.isArray(d.upstream_presets)) {
@@ -1961,13 +2188,13 @@ async function loadSettings(section = "all") {
       byId("cacheEnabledBtn").setAttribute("aria-checked", d.cache_enabled !== false ? "true" : "false");
     }
     if (byId("optimisticCacheBtn")) {
-      byId("optimisticCacheBtn").setAttribute("aria-checked", d.optimistic_cache !== false ? "true" : "false");
+      byId("optimisticCacheBtn").setAttribute("aria-checked", d.optimistic_cache === true ? "true" : "false");
     }
     if (byId("cacheMaxEntries") && document.activeElement !== byId("cacheMaxEntries")) {
       byId("cacheMaxEntries").value = d.cache_max_entries || 10000;
     }
     if (byId("cacheMinTtl") && document.activeElement !== byId("cacheMinTtl")) {
-      byId("cacheMinTtl").value = d.cache_min_ttl ?? 60;
+      byId("cacheMinTtl").value = d.cache_min_ttl ?? 0;
     }
     if (byId("cacheMaxTtl") && document.activeElement !== byId("cacheMaxTtl")) {
       byId("cacheMaxTtl").value = d.cache_max_ttl || 86400;
@@ -1999,6 +2226,9 @@ async function loadSettings(section = "all") {
       if (byId("aggv")) byId("aggv").textContent = d.aggression;
     }
 
+    const aiSavePending = experimentalSettingsSavePending;
+    const aiRecentlySaved = settingsStartedAt <= experimentalAiLastConfirmedAt + 1000;
+    if (aiSavePending || aiRecentlySaved) d.ai_enabled = prot.ai_enabled;
     applyProtData(d);
     updateExperimentalStatusBadge(
       Boolean(d.gemini_api_key_set),
@@ -2512,7 +2742,7 @@ on(byId("save"), "click", async () => {
       cache_enabled: byId("cacheEnabledBtn")?.getAttribute("aria-checked") === "true",
       optimistic_cache: byId("optimisticCacheBtn")?.getAttribute("aria-checked") === "true",
       cache_max_entries: +(byId("cacheMaxEntries")?.value || 10000),
-      cache_min_ttl: +(byId("cacheMinTtl")?.value || 60),
+      cache_min_ttl: +(byId("cacheMinTtl")?.value || 0),
       cache_max_ttl: +(byId("cacheMaxTtl")?.value || 86400),
       dnssec_enabled: byId("dnssecEnabledBtn")?.getAttribute("aria-checked") === "true",
     };

@@ -254,9 +254,9 @@ DEFAULT_DNS_SETTINGS = {
     "conditional_domain": "lan",
     "cache_enabled": True,
     "cache_max_entries": 10000,
-    "cache_min_ttl": 60,
+    "cache_min_ttl": 0,
     "cache_max_ttl": 86400,
-    "optimistic_cache": True,
+    "optimistic_cache": False,
     "blocking_mode": "zero_ip",
     "dnssec_enabled": False,
     "rate_limit_qps": 0,
@@ -265,6 +265,7 @@ DEFAULT_DNS_SETTINGS = {
     "geo_lock_enabled": False,
     "allowed_country_code": "US",
     "geo_strict_mode": True,
+    "ai_blocklist_group_ids": [1],
     "upstream_protocol": "udp",
     "custom_dot_sni": "",
     "custom_doh_url": "",
@@ -1918,6 +1919,7 @@ class PolicyEngine:
         group_names_by_id,
         ai_enabled,
         get_cached_verdict_fn,
+        ai_blocklist_group_ids=None,
     ):
         """
         Evaluates all in-memory security & filtering policies in strict precedence order:
@@ -2034,7 +2036,7 @@ class PolicyEngine:
                 return "sinkhole", "block_static", f"Service ({svc_name})", reason_str
 
         # 8. Static Shield Blocklist (`BlocklistManager` in-memory set)
-        matched_source = self.blocklist_manager.get_block_source(domain)
+        matched_source = self.blocklist_manager.get_block_source(domain, active_group_ids=active_group_ids)
         if matched_source is not None:
             if audit_only:
                 return "forward", "allow", f"Audit [{subnet_label}]: Ad/Tracker", f"Audit ({matched_source})"
@@ -2043,8 +2045,13 @@ class PolicyEngine:
         # 9. Multi-VLAN `strict_block` Unknown Domain Gate
         if subnet_pol is not None and subnet_mode == "strict_block":
             verdict_existing = get_cached_verdict_fn(domain) if callable(get_cached_verdict_fn) else None
+            ai_scope_ids = {int(gid) for gid in (ai_blocklist_group_ids or [1]) if str(gid).lstrip("-").isdigit()}
+            ai_verdict_applies = bool(
+                verdict_existing
+                and (1 in ai_scope_ids or ai_scope_ids.intersection(active_group_ids or set()))
+            )
             is_known = (
-                verdict_existing is not None
+                ai_verdict_applies
                 or self.guards.is_protected(domain)
                 or self.subnet_policy_engine.is_known_domain(domain)
             )
@@ -2053,7 +2060,9 @@ class PolicyEngine:
                 return "sinkhole", "block_static", f"Strict VLAN [{subnet_label}]", bl_lbl
 
         # 10. Cached AI Blocklist Verdicts
-        if ai_enabled and callable(get_cached_verdict_fn):
+        ai_scope_ids = {int(gid) for gid in (ai_blocklist_group_ids or [1]) if str(gid).lstrip("-").isdigit()}
+        ai_verdict_applies = 1 in ai_scope_ids or bool(ai_scope_ids.intersection(active_group_ids or set()))
+        if ai_enabled and ai_verdict_applies and callable(get_cached_verdict_fn):
             verdict = get_cached_verdict_fn(domain)
             if verdict:
                 category = verdict.get("category", "Unknown")

@@ -24,7 +24,7 @@ For keyboard reordering, focus a card and press **Alt+↑** or **Alt+↓** to mo
 
 The group controls are separate from card reordering. On desktop, drag the dotted handle in the Overview heading to move the entire Overview group to a dashboard drop area. On mobile, that handle is hidden and the placement button opens a layout preview where you can choose **Top** or **Bottom** of the full page; left/right are unavailable. The **Cards** button only selects which metric cards are included. Group placement is saved to the user profile.
 
-Overview metric cards include top blocked/allowed domain rankings, top clients, Shield rule count, system health (QPS, CPU temperature when supported, and 1-minute CPU load), upstream latency, DNS cache hit rate, and uptime. Top-domain cards show rankings and can open a domain's client list; **System Health** opens enforcement-assurance details; **Shield Rules** opens Blocklists.
+Overview metric cards include top blocked/allowed domain rankings, top clients, the union of compiled Shield rules across feed target groups, system health (QPS, CPU temperature when supported, and 1-minute CPU load), upstream latency, DNS cache hit rate, and uptime. The Shield count is not a per-client count: each client's active feed rules depend on its group memberships. Top-domain cards show rankings and can open a domain's client list; **System Health** opens enforcement-assurance details; **Shield Rules** opens Blocklists.
 
 ## Query charts
 
