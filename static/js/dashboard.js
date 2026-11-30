@@ -1416,7 +1416,17 @@ function clearClientScopedDashboardCache() {
 
 let inFlightPoll = false;
 let dashboardChartsHydrated = false;
+let dashboardChartResumePending = false;
 let activeInspectorFingerprint = null;
+
+function resumeDashboardCharts() {
+  if (document.hidden) return;
+  dashboardChartResumePending = true;
+  if (typeof currentUser !== "undefined" && currentUser && !currentUser.must_change_password) poll();
+}
+document.addEventListener("visibilitychange", resumeDashboardCharts);
+window.addEventListener("focus", resumeDashboardCharts);
+window.addEventListener("pageshow", e => { if (e.persisted) resumeDashboardCharts(); });
 
 function push(ch, r, pointPerfTs = performance.now()) {
   const nowPerf = performance.now();
@@ -4663,8 +4673,9 @@ async function poll() {
     };
 
     const dt = Math.max(0.25, (now - prevT) / 1000);
-    if (!dashboardChartsHydrated || !prevA) {
+    if (!dashboardChartsHydrated || !prevA || dashboardChartResumePending || (prevT && now - prevT > POLL * 3)) {
       hydrateDashboardChartsFromHistory(s, now, serverNowSec);
+      dashboardChartResumePending = false;
     } else if (prevA) {
       const ra = {}, rc = {};
       for (const [k] of ACT) ra[k] = Math.max(0, (A[k] || 0) - (prevA[k] || 0)) / dt;
