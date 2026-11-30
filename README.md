@@ -86,10 +86,18 @@ The tool asks you to confirm the database path and username, then prompts for th
 
 The Linux appliance should run under `systemd`, not as a process attached to an interactive terminal. The example below assumes the project is installed at `/opt/bastion`, uses the `.venv` virtual environment, and runs as a dedicated `bastion` service account. Adjust the paths if you install it elsewhere.
 
-From the project root, install the pinned dependencies:
+On Debian and Raspberry Pi OS, install Python and its virtual-environment support if needed:
 
 ```sh
-python3.11 -m venv .venv
+sudo apt update
+sudo apt install -y python3 python3-venv
+python3 --version
+```
+
+Use a `python3` version from 3.11 through 3.13. Debian 12 normally provides 3.11; Debian 13 and current Raspberry Pi OS normally provide 3.13. If the version shown is outside that range, install a supported Python version before continuing. From the project root, create the environment with that interpreter and install the pinned dependencies:
+
+```sh
+python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.lock

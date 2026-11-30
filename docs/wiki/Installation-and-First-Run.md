@@ -8,11 +8,19 @@ Bastion needs permission to bind port 53 and read network/routing information us
 
 ## Install the source and dependencies
 
-Obtain a trusted release/source checkout and place it at the path you intend to use. The following commands assume `/opt/bastion` and Python 3.11:
+Obtain a trusted release/source checkout and place it at the path you intend to use. On Debian and Raspberry Pi OS, install Python and its virtual-environment support if needed:
+
+```sh
+sudo apt update
+sudo apt install -y python3 python3-venv
+python3 --version
+```
+
+Use a `python3` version from 3.11 through 3.13. Debian 12 normally provides 3.11; Debian 13 and current Raspberry Pi OS normally provide 3.13. If the version shown is outside that range, install a supported Python version before continuing. The following commands assume the checkout is at `/opt/bastion`:
 
 ```sh
 cd /opt/bastion
-python3.11 -m venv .venv
+python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.lock
