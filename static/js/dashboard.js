@@ -822,7 +822,7 @@ function ensureDashboardCardHeadings() {
   if (trafficCard && trafficHeading) trafficCard.style.marginTop = "18px";
 }
 
-const DASHBOARD_SECTION_DEFAULT_ORDER = ["actions", "clients", "traffic"];
+const DASHBOARD_SECTION_DEFAULT_ORDER = ["clients", "actions", "traffic"];
 let dashboardSectionDragBound = false;
 let dashboardSectionDragState = null;
 
@@ -1041,15 +1041,15 @@ function setup24HourChartToggle() {
   const owner = String(currentUser?.id || currentUser?.username || "default");
   if (history24PreferenceOwner !== owner) {
     history24PreferenceOwner = owner;
-    let shared = "live", action = null, clients = null;
+    let shared = null, action = null, clients = null;
     try {
-      shared = localStorage.getItem(history24PreferenceKey()) || "live";
+      shared = localStorage.getItem(history24PreferenceKey());
       action = localStorage.getItem(history24PreferenceKey("actions"));
       clients = localStorage.getItem(history24PreferenceKey("clients"));
     } catch (_) {}
     history24Modes = {
-      actions: action === null ? shared === "24h" : action === "24h",
-      clients: clients === null ? shared === "24h" : clients === "24h"
+      actions: action === null ? (shared === null ? true : shared === "24h") : action === "24h",
+      clients: clients === null ? (shared === null ? false : shared === "24h") : clients === "24h"
     };
     let actionHideLabels = null, clientHideLabels = null;
     try {
@@ -1284,6 +1284,7 @@ async function refresh24HourCharts() {
     if (!history24Enabled) return;
     history24Data = build24HourChartData(payload);
     window.BastionClientViews?.ingestDay(payload);
+    window.BastionHistorySettings?.ingestDay(payload);
     history24ClientSeries = history24Data.clientSeries;
     draw24HourCharts();
     legend(chC, byId("lgC"));
@@ -4545,6 +4546,7 @@ on(byId("clrConfirmBtn"), "click", async () => {
     renderAnomalyAlerts([]);
     if (clrModal) clrModal.hidden = true;
     toast("Query history cleared");
+    window.BastionHistorySettings?.checkPending();
     poll();
     if (history24Enabled) refresh24HourCharts();
   } catch (e) {

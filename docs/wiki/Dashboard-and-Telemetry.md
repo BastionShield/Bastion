@@ -41,11 +41,50 @@ Overview metric cards include top blocked/allowed domain rankings, top clients, 
 
 ## Query charts
 
-Each chart has its own **Live Stream / 24h** toggle. Live mode draws the current rolling telemetry and can show floating labels; **Hide labels** is available in live mode and disabled for 24h. 24h mode is a local-calendar-day view, from local midnight to the next local midnight, in 10-minute buckets. It is not a rolling previous-24-hours window. Empty hours remain empty; the chart does not backfill from an older day. `Query Actions` shows allowed and blocked traffic, while `Client Activity` groups activity by client. Both sections can be reordered vertically on the dashboard.
+**Query Actions** shows allowed and blocked traffic. **Client Activity** shows traffic by client. Each chart has its own **Live Stream / 24h** toggle. By default, **Client Activity** is at the top in **Live Stream** with the **Flow** view, and **Query Actions** is below it showing the **24h** bars.
+
+Drag a section's six-dot handle to move **Client Activity**, **Query Actions** or **Live traffic** up or down, or focus the handle and press **Alt+↑** or **Alt+↓**. The section order is saved to your user profile, so it is kept when you sign in again. The browser remembers your **Live Stream / 24h** and **Lines / Flow** choices separately for each user; they do not follow you to another browser.
+
+- **Live Stream** shows the last 60 seconds of activity. The line charts can show floating labels; use **Hide labels** to turn them off.
+- **24h** shows bar charts for the current local calendar day, from local midnight to the next local midnight, in 10-minute buckets. It is not a rolling previous-24-hours window. Empty hours remain empty; the chart does not backfill from an older day. **Hide labels** is disabled in 24h.
+
+### Details on the 24h bars
+
+On either 24h bar chart, point at a bar, or tap it on a touch screen, to see its 10-minute time period. On a touch screen, tap elsewhere to close the popup.
+
+- **Query Actions** shows the allowed and blocked counts.
+- **Client Activity** lists each client or group with queries in that period, with its total and blocked counts. Clients that have a device type show its icon.
+
+A past period without queries shows **No queries**. Periods later in the day have no popup. The live charts do not have these popups.
+
+### Lines and Flow
+
+In **Live Stream**, use the **Lines / Flow** switch at the top right of **Client Activity**. **Flow** is the default. The browser remembers your choice. The switch is hidden in 24h, and **Query Actions** does not have a Flow view.
+
+**Flow** shows dots moving from each client to Bastion, in the center. Allowed queries continue to the **Upstream DNS** globe, while blocked queries drop from the shield, roll into a sinkhole below it and disappear. The shield pulses while blocked dots arrive. If your device is set to reduce motion, the shield does not grow, but its red edge still flashes.
+
+How to read Flow:
+
+- Flow is an illustration, not a query-by-query log. The mix of allowed and blocked dots follows each client's recent traffic, and during busy periods one dot stands for several queries. Use **Live traffic** to see individual requests.
+- A green dot means the query was allowed. It does not always mean the query was sent upstream: Bastion can answer some queries itself, for example from its cache, and conditional forwarding can send others to a different server.
+- The allowed and blocked counters are labeled **since page opened** until a minute of data has been collected, and **last 60 s** after that.
+- Clients with a device type show its icon. Blocked-service badges appear next to names when there is room; they are hidden on narrow screens.
+- Administrators can select a client name to open [Client Inspector](Client-Inspector.md).
+
+### Other clients
+
+The charts show a limited number of clients individually. Traffic from the rest is combined as **other clients**, and a note at the bottom of **Client Activity** tells you when this is happening.
+
+| View | Clients shown individually |
+|---|---|
+| **Live Stream** (Lines and Flow) | Up to 8. They are not ranked by traffic: places are filled as the chart picks up active clients. A client that has been idle for about 15 minutes gives up its place. |
+| **24h** | The 6 clients with the most queries that day. |
+
+A busy client can therefore be part of **other clients** in Live Stream. On smaller screens, the legend under Lines or the bars may not have room for every name.
 
 ## Live traffic
 
-The table shows recent DNS requests saved in local query history. Use the client, domain, category, and action filters, the domain search field, and row-count selector. The default is 500 rows; the selector offers 500, 1000, 1500, 2000, and "All, 2000 per page". When a filter is active, saved history loads in pages of at most 2,000 rows; use **Load more** for older matches. The history API applies the same maximum to `limit=all` and `limit=0` and returns `next_cursor` for the next page. **Clear Query History** deletes saved query-history rows; it does not clear rules or blocklists. Query history is not trimmed automatically; see [Known issues](Operations-Backup-and-Troubleshooting.md#known-issues). Read-only accounts see only data allowed by their assigned-device scope.
+The table shows recent DNS requests saved in local query history. Use the client, domain, category, and action filters, the domain search field, and row-count selector. The default is 500 rows; the selector offers 500, 1000, 1500, 2000, and "All, 2000 per page". When a filter is active, saved history loads in pages of at most 2,000 rows; use **Load more** for older matches. The history API applies the same maximum to `limit=all` and `limit=0` and returns `next_cursor` for the next page. Saved history is limited by age and by number of records, and the oldest records are removed automatically. Administrators can change the limits with **History settings**; see [Query history limits](Operations-Backup-and-Troubleshooting.md#query-history-limits). **Clear Query History** deletes all saved query-history rows; it does not clear rules or blocklists. Read-only accounts see only data allowed by their assigned-device scope.
 
 ## Clients and Client Inspector
 

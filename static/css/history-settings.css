@@ -1,0 +1,38 @@
+/* History settings dialog, the approval warning and the 24h "incomplete" note. */
+.history-head-actions{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto}
+
+#historyApprovalBanner[hidden]{display:none}
+
+.history-settings-modal:not([hidden]){display:flex!important;position:fixed;inset:0;z-index:2200!important;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
+.history-settings-card{width:min(520px,96vw);padding:0!important;max-height:min(90vh,90dvh)}
+.history-settings-card .modal-header{border-radius:12px 12px 0 0}
+.history-settings-card .modal-header h3{margin:0}
+.history-settings-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 20px}
+.history-settings-card .history-settings-body p{margin:0 0 12px}
+.history-settings-usage{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.history-settings-usage>div{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);min-width:0}
+.history-settings-usage dt{color:var(--mut);font-size:11px}
+.history-settings-usage dd{margin:3px 0 0;color:var(--tx);font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.history-settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.history-settings-fields label{display:flex;flex-direction:column;gap:5px;color:var(--tx);font-size:13px;font-weight:650;min-width:0}
+.history-settings-fields select{width:100%;max-width:none;min-height:38px}
+.history-settings-card .history-settings-body .history-settings-note{font-size:12px}
+.history-settings-card .history-settings-body .history-settings-warning{margin:0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--guard) 55%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--guard) 12%,var(--panel));color:var(--tx)}
+.history-settings-card .history-settings-body .history-settings-warning[hidden]{display:none}
+.history-settings-card .history-settings-body .history-settings-error{margin:10px 0 0;color:var(--blk);font-weight:650}
+.history-settings-card .history-settings-body .history-settings-error[hidden]{display:none}
+.history-settings-footer{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
+.history-settings-footer[hidden]{display:none}
+.history-settings-card .history-settings-footer.is-confirm p{flex:1 1 100%;margin:0 0 2px;color:var(--tx);font-weight:650}
+
+.history-cut-note{margin:6px 0 0;color:var(--mut);font-size:12px;line-height:1.4}
+.history-cut-note[hidden],canvas[hidden]+.history-cut-note{display:none}
+
+@media(max-width:520px){
+  .history-settings-modal:not([hidden]){padding:8px}
+  .history-settings-card{max-height:calc(100dvh - 16px)}
+  .history-settings-usage{grid-template-columns:minmax(0,1fr)}
+  .history-settings-usage>div{display:flex;justify-content:space-between;gap:10px}
+  .history-settings-usage dd{margin:0;text-align:right}
+  .history-settings-fields{grid-template-columns:minmax(0,1fr)}
+}

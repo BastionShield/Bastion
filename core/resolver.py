@@ -36,6 +36,7 @@ from core.policy_engine import (
     parse_override_duration_seconds,
     parse_upstream_target,
 )
+from core.history_retention import HistoryRetention
 from core.telemetry_engine import TelemetryEngine
 from core.upstream_client import UpstreamClient
 from core.operational_log import OperationalLog, OperationalLogBridge
@@ -187,6 +188,8 @@ class Resolver:
         self._refresh_verdict_cache()
         self.telemetry_engine.seed_telemetry_from_db(initial_verdict_domains=self._verdict_cache.keys())
         self.telemetry_engine.start_history_worker()
+        # Age and record limits for saved query history. Bastion starts its purge thread.
+        self.history_retention = HistoryRetention(cache.db_path, self.telemetry_engine)
         self._schedule_background_geo_verification()
         try:
             self.telemetry_engine.sample_vitals_sync()

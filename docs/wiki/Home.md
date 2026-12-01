@@ -15,7 +15,7 @@ Bastion is a DNS policy point, not a general firewall. It cannot force clients t
 | Page | What it covers |
 |---|---|
 | [Installation and First Run](Installation-and-First-Run.md) | Supported runtime, install steps, systemd example, DNS port conflicts, first login |
-| [Dashboard and Telemetry](Dashboard-and-Telemetry.md) | Overview cards, charts, live traffic, client details, themes, operational logs |
+| [Dashboard and Telemetry](Dashboard-and-Telemetry.md) | Overview cards, charts (Lines, Flow and 24h), live traffic, client details, themes, operational logs |
 | [Client Inspector](Client-Inspector.md) | Device identity, service controls, DNS-only client blocking, and traffic actions |
 | [Filtering and Blocklists](Filtering-and-Blocklists.md) | Shield feeds, automatic checks, syncing, custom allow/block rules |
 | [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md) | Per-device and group policies, CIDR posture, actual evaluation precedence |
@@ -23,7 +23,7 @@ Bastion is a DNS policy point, not a general firewall. It cannot force clients t
 | [Upstream DNS and Network](Upstream-DNS-and-Network.md) | UDP/TCP/DoT/DoH, cache and cache flush, listener scope, upstream geofence, DNSSEC behavior |
 | [Threat Visibility and Integrations](Threat-Visibility-and-Integrations.md) | Tunneling heuristics, query rate limits, webhook/Syslog payloads, optional Gemini data flows and Domain Review |
 | [Users, Security, and Deployment Hardening](Users-Security-and-Deployment-Hardening.md) | Roles, dashboard exposure, reverse proxy, practical DNS limits |
-| [Operations, Backup, and Troubleshooting](Operations-Backup-and-Troubleshooting.md) | Data files, backup/upgrade, update checks, known issues, uninstalling, systemd logs, common fixes |
+| [Operations, Backup, and Troubleshooting](Operations-Backup-and-Troubleshooting.md) | Data files, backup/upgrade, update checks, query history limits, uninstalling, systemd logs, common fixes |
 
 ## Important boundaries
 

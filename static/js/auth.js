@@ -520,6 +520,7 @@ function applyRbacUiState() {
     "#emergencyKillButton",
     "#emergencyLockDisableButton",
     "#clrh",
+    "#historySettingsBtn",
     "#openCreateGrpBtn",
     "#scanArpBtn",
     "#bpApplyBtn",

@@ -79,7 +79,7 @@ For the group-level service catalog and timing behavior, see [Policies, Clients,
 
 ## Client DNS Traffic
 
-The traffic table shows up to the 200 most recent saved DNS queries across the known addresses in the selected client profile. The summary above it counts matching stored history, so the summary count can be larger than the rows currently displayed.
+The traffic table shows up to the 200 most recent saved DNS queries across the known addresses in the selected client profile. The summary above it counts matching stored history, so the summary count can be larger than the rows currently displayed. Stored history is subject to the [query history limits](Operations-Backup-and-Troubleshooting.md#query-history-limits).
 
 Columns show **Time**, **Domain**, **Action**, and **Blocklist / Shield**, followed by a domain action:
 

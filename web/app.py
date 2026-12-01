@@ -10,6 +10,7 @@ from core.clients import ClientManager, normalize_ip, canonical_client_key, _sor
 from core.services import SERVICES_BY_ID, get_service_catalog_public
 from core.resolver import DEFAULT_DNS_SETTINGS, UPSTREAM_PRESETS
 from core.action_utils import ensure_query_action_schema, ensure_query_history_indexes
+from core.history_retention import ConfirmationRequired
 from core.domain_enrichment import DomainEnrichmentManager
 from core.update_checker import get_update_status
 
@@ -912,7 +913,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             }, 403)
             return False, user
 
-        admin_only_read = path.startswith("/api/users")
+        admin_only_read = path.startswith("/api/users") or path == "/api/history-settings"
         is_write = method in ("POST", "PUT", "PATCH", "DELETE") and path not in ("/api/auth/login", "/api/auth/logout", "/api/auth/profile", "/api/auth/appearance", "/api/auth/dashboard-preferences", "/api/auth/bootstrap")
         if (admin_only_read or is_write) and str(user.get("role")).lower() != "admin":
             self._send_json({
@@ -1172,6 +1173,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 self.serve_stats_api()
             elif p == "/api/query-history":
                 self.serve_query_history_api(qs)
+            elif p == "/api/history-settings":
+                self.serve_history_settings_api()
             elif p == "/api/logging":
                 self.serve_operational_log_api(qs)
             elif p == "/api/rankings":
@@ -1294,6 +1297,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 self.handle_group_killswitch_action(d)
             elif p == "/api/groups":
                 self.handle_groups_action(d)
+            elif p == "/api/history-settings":
+                self.handle_history_settings_action(d)
             elif p == "/api/verdicts":
                 self.handle_verdict_action(d)
             elif p == "/api/domain-review":
@@ -2694,6 +2699,53 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     _STATS_RESPONSE_CACHE.pop(next(iter(_STATS_RESPONSE_CACHE)))
         self._send_json_bytes(response_body)
 
+    def _history_retention(self):
+        app = self._app()
+        return getattr(getattr(app, "resolver", None), "history_retention", None)
+
+    def serve_history_settings_api(self):
+        retention = self._history_retention()
+        if retention is None:
+            return self._send_json({"status": "error", "message": "History settings are unavailable"}, 503)
+        try:
+            self._send_json({"status": "success", **retention.status()})
+        except Exception as e:
+            logger.error("Error reading query history settings: %s", e)
+            self._send_json({"status": "error", "message": "History settings are unavailable"}, 500)
+
+    def _history_cut_since(self, window_start):
+        cut = getattr(self._history_retention(), "cap_cut_ts", 0)
+        return cut if isinstance(cut, (int, float)) and cut >= window_start else None
+
+    def handle_history_settings_action(self, d):
+        """Preview or apply the query history limits (administrators only)."""
+        retention = self._history_retention()
+        if retention is None:
+            return self._send_json({"status": "error", "message": "History settings are unavailable"}, 503)
+        action = d.get("action")
+        if action not in ("preview", "apply"):
+            return self._send_json({"status": "error", "message": "Unsupported history settings action"}, 400)
+        age, records = d.get("max_age_days"), d.get("max_records")
+        try:
+            if action == "preview":
+                return self._send_json({"status": "success", **retention.preview(age, records)})
+            result = retention.apply(age, records, confirm_delete=d.get("confirm_delete") is True)
+        except ValueError as e:
+            return self._send_json({"status": "error", "message": str(e)}, 400)
+        except ConfirmationRequired as e:
+            return self._send_json({
+                "status": "confirmation_required",
+                "would_delete": e.would_delete,
+                "message": f"{e.would_delete:,} records would be permanently deleted.",
+            }, 409)
+        except Exception as e:
+            logger.error("Error saving query history settings: %s", e)
+            return self._send_json({"status": "error", "message": "Could not save history settings"}, 500)
+        record_event = getattr(getattr(self._app().resolver, "operational_log", None), "record_event", None)
+        if callable(record_event):
+            record_event("policy_change", f"Query history limits set to {age} days and {records:,} records", severity="NOTICE")
+        self._send_json({"status": "success", "would_delete": result["would_delete"], **retention.status()})
+
     def serve_24h_chart_api(self):
         """Return today's local-clock day in 10-minute buckets."""
         now = time.time()
@@ -2747,6 +2799,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             "timezone": time.tzname[time.localtime(now).tm_isdst > 0],
             "bucket_minutes": 10,
             "buckets": buckets,
+            # Set when the record limit has removed some of today's history.
+            "history_cut_ts": self._history_cut_since(window_start),
             "hour_marks": [
                 {"bucket_index": index, "label": time.strftime("%H:%M", time.localtime(window_start + index * 600))}
                 for index in range(0, bucket_count, 6)
@@ -3189,6 +3243,16 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         dom = (d.get("domain") or "").strip().lower().rstrip(".")
         cat = (d.get("category") or "").strip().lower()
         src = (d.get("source") or "Allowed via Experimental AI").strip()
+        if a == "clear_history":
+            # Runs on its own connection, in step with the automatic purge.
+            retention = self._history_retention()
+            if retention is not None:
+                retention.clear_all()
+            else:
+                with closing(self._get_conn()) as conn, conn:
+                    conn.execute("DELETE FROM query_history")
+                if app and hasattr(app, "resolver"):
+                    app.resolver.clear_telemetry_history()
         if a == "allow" and dom:
             # This saves the rule on its own connection and disables the matching AI
             # verdict. SQLite allows one writer, so it must not run inside another
@@ -3220,10 +3284,6 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     conn.execute("DELETE FROM verdicts WHERE domain = ?", (dom,))
                 elif a in ("purge_verdicts", "flush_verdicts"):
                     conn.execute("DELETE FROM verdicts")
-                elif a == "clear_history":
-                    conn.execute("DELETE FROM query_history")
-                    if app and hasattr(app, "resolver"):
-                        app.resolver.clear_telemetry_history()
 
         if app and hasattr(app, "resolver"):
             app.resolver.invalidate_verdict_cache()

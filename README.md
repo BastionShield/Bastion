@@ -59,10 +59,6 @@ Bastion is a pre-release project (`0.1.0-alpha.1`); a stable public release has 
 
 The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 
-## Known issues
-
-- **Query history keeps growing.** It is not trimmed automatically, so `cache.db` grows and a large history makes restarts slower. **Clear Query History** on the Dashboard deletes all saved history. This cannot be undone, and the database file may not get smaller on disk. See [Known issues](docs/wiki/Operations-Backup-and-Troubleshooting.md#known-issues).
-
 ## Runtime and platform notes
 
 - The documented Python range is CPython 3.11–3.13, with dependencies listed in `requirements.lock`.
@@ -214,6 +210,8 @@ These files contain sensitive operational data. Do not publish them, attach them
 For restore, stop Bastion first and restore the whole data directory with its ownership and permissions. Restoring the databases without the matching session key invalidates existing sessions; users will need to log in again. Never replace a live database by copying individual SQLite files while the process is running.
 
 ## Security, privacy, and reporting
+
+Saved query history is limited by age and by number of records: by default 30 days or 1,000,000 records, whichever is reached first. Administrators can change these limits; see [Query history limits](docs/wiki/Operations-Backup-and-Troubleshooting.md#query-history-limits).
 
 Bastion stores DNS history and policy data locally, but it is not accurate to say that no information ever leaves the appliance. Upstream resolvers receive queries Bastion forwards; optional integrations and configured feeds/webhooks make additional outbound requests. The dashboard also requests Google-hosted favicons using displayed domain names, and Bastion automatically [checks GitHub for new releases](#version-and-update-notices); there is currently no setting to turn that check off. See the data-flow details in [DNS_SECURITY.md](DNS_SECURITY.md).
 

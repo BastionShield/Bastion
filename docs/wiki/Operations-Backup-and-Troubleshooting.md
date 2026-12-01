@@ -40,7 +40,7 @@ sudo systemctl status bastion --no-pager
 sudo journalctl -u bastion -n 100 --no-pager
 ```
 
-Run the version-matched test suite in a development/staging environment before upgrading a production appliance. Verify DNS over UDP/TCP, dashboard login, telemetry, policies, and startup logs after the update. Database schema migrations run from the application on startup; retain a restorable backup in case the new version does not work with your data.
+Run the version-matched test suite in a development/staging environment before upgrading a production appliance. Verify DNS over UDP/TCP, dashboard login, telemetry, policies, and startup logs after the update. If your saved history is over the [query history limits](#query-history-limits), nothing is removed until an administrator approves it. Database schema migrations run from the application on startup; retain a restorable backup in case the new version does not work with your data.
 
 ## Update checks
 
@@ -53,13 +53,30 @@ Bastion checks GitHub for newer releases so the dashboard can show an update not
 
 An update is reported only when a published GitHub release has a version tag newer than the installed version (for example, `v0.1.0`). Prereleases count; drafts do not. The environment variables `BASTION_UPDATE_REPOSITORY` (a different `OWNER/REPOSITORY`) and `BASTION_UPDATE_TOKEN` (read access to a private repository) are optional. Keep any token private.
 
-## Known issues
+## Query history limits
 
-### Query history keeps growing
+Bastion always limits saved query history in two ways: by age and by number of records. Whichever limit is reached first removes the oldest records. Removal is automatic, and there is no unlimited setting.
 
-Bastion does not automatically trim saved query history. `cache.db` grows as new queries are saved. Bastion reads saved history at startup, before it begins answering DNS, so a large history makes restarts slower.
+| Setting | Choices | Default |
+|---|---|---|
+| **Keep history for** | 1, 7, 30 or 90 days | 30 days |
+| **Keep at most** | 100,000, 250,000, 500,000, 1,000,000, 2,000,000 or 5,000,000 records | 1,000,000 records |
 
-**Workaround:** an administrator can select **Clear Query History** above **Dashboard → Live traffic**. This deletes **all** saved query history and resets the related dashboard counts. It cannot be undone, so [back up](#safe-backup) first if you need the history. Rules and blocklists are not removed. Space freed inside `cache.db` is reused, but the file may not get smaller on disk.
+To change them, an administrator selects **History settings** above **Dashboard → Live traffic**. The window also shows the number of saved records, the oldest entry and the database size. **Cancel** closes it without saving. If new limits would delete records, **Apply** shows about how many and asks you to confirm. Deleted records cannot be recovered, so [back up](#safe-backup) first if you need them.
+
+**First start with existing history:** if saved history is already over the default limits, Bastion deletes nothing. The Dashboard shows administrators a warning, and automatic removal starts only after an administrator opens **History settings** and applies the limits. Until then, history can keep growing past the limits.
+
+**How removal works:** a background task checks the limits shortly after startup, about once a minute after that, and when limits are saved. It deletes in small batches so DNS answering can continue, so history can be slightly over a limit between checks. Removing a large number of records can take several minutes, depending on the hardware.
+
+**What changes when records are removed:**
+
+- Dashboard totals, rankings, Client Inspector counts and Domain Review use saved history only, so their numbers can go down. Domain Review looks back at most 30 days, or less if history is kept for less time.
+- On a busy network, the record limit can be reached within a day. The 24h charts then say that today is incomplete and up to what time history has been removed.
+- Space freed inside `cache.db` is reused, but the file does not get smaller on disk. Bastion does not compact it.
+
+**Size and startup time:** Bastion reads saved history at startup, before it begins answering DNS, so more saved records mean a slower start. In one test on a desktop-class machine, 1,000,000 records took about 280 MB and about 4 seconds to read. Size depends on your domain names, and slower hardware such as a Raspberry Pi will take longer. Check startup time and free disk space on your own system before choosing a higher limit.
+
+**Clear Query History** is separate. It deletes **all** saved query history and resets the related dashboard counts. It cannot be undone. Rules and blocklists are not removed.
 
 ## Uninstalling
 

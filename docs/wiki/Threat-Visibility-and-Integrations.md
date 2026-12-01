@@ -74,7 +74,7 @@ Custom allow and block rules are separate from AI verdicts. This includes rules 
 
 ### Domain Review
 
-**Domain Review & Enrichment**, on the **Settings → Experimental** page, requires a saved API key with Experimental AI turned on. It lists domains seen in the last 30 days of saved query history whose latest request was allowed and that Gemini rated moderate or high risk. Each entry can show the Gemini assessment, registration details, and certificate names. Treat these as clues, not proof. Nothing here changes DNS policy until you choose an action.
+**Domain Review & Enrichment**, on the **Settings → Experimental** page, requires a saved API key with Experimental AI turned on. It lists domains seen in the last 30 days of saved query history (less if the [history limits](Operations-Backup-and-Troubleshooting.md#query-history-limits) keep a shorter period) whose latest request was allowed and that Gemini rated moderate or high risk. Each entry can show the Gemini assessment, registration details, and certificate names. Treat these as clues, not proof. Nothing here changes DNS policy until you choose an action.
 
 | Action | What it does |
 |---|---|

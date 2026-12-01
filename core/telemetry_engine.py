@@ -506,6 +506,78 @@ class TelemetryEngine:
             self._vitals_snapshot_cache = None
             self._vitals_snapshot_cache_ts = 0.0
 
+    def forget_history_records(self, rows):
+        """
+        Take deleted history rows out of the in-memory totals.
+
+        rows are (id, timestamp, client_ip, domain, action, action_detail), the oldest
+        records first. The counting mirrors seed_telemetry_from_db so that the totals
+        match what a restart would show.
+        """
+        newest_deleted = 0.0
+        with self.telemetry_lock:
+            for _row_id, ts, client_ip, domain, action, detail in rows:
+                newest_deleted = max(newest_deleted, float(ts or 0.0))
+                status = str(action or "").lower()
+                self.total_queries = max(0, self.total_queries - 1)
+                if action == "blocked":
+                    self.total_blocked = max(0, self.total_blocked - 1)
+                if detail == "block_ai":
+                    self.ai_blocked = max(0, self.ai_blocked - 1)
+                if detail and detail in self.action_counts:
+                    self.action_counts[detail] = max(0, self.action_counts[detail] - 1)
+
+                nip = normalize_ip(client_ip) if client_ip else ""
+                if nip:
+                    remaining = self.client_counts.get(nip, 0) - 1
+                    if remaining > 0:
+                        self.client_counts[nip] = remaining
+                        counts = self.client_action_counts.get(nip)
+                        if counts:
+                            counts["total"] = max(0, counts["total"] - 1)
+                            if status in ("blocked", "allowed"):
+                                counts[status] = max(0, counts[status] - 1)
+                            key = str(detail or status or "allowed").lower()
+                            actions = counts.get("actions") or {}
+                            if actions.get(key, 0) > 1:
+                                actions[key] -= 1
+                            else:
+                                actions.pop(key, None)
+                    else:
+                        self.client_counts.pop(nip, None)
+                        self.client_action_counts.pop(nip, None)
+                        self.client_last_seen.pop(nip, None)
+                        self.all_clients.discard(nip)
+
+                name = str(domain or "").lower().strip().rstrip(".")
+                counts = self.domain_action_counts.get(name)
+                if counts:
+                    counts["total"] -= 1
+                    if status in ("blocked", "allowed"):
+                        counts[status] = max(0, counts[status] - 1)
+                    if counts["total"] <= 0:
+                        del self.domain_action_counts[name]
+
+            # Records are deleted oldest first, so anything this old in the live list is gone too.
+            kept = [r for r in self.recent_queries if float(r.get("timestamp") or 0.0) > newest_deleted]
+            if len(kept) != len(self.recent_queries):
+                self.recent_queries.clear()
+                self.recent_queries.extend(kept)
+
+    def finish_history_purge(self):
+        """Recompute the top domains and drop cached snapshots after a purge."""
+        with self.telemetry_lock:
+            for field, attribute in (("blocked", "top_blocked_domain"), ("allowed", "top_allowed_domain")):
+                domain, count = min(
+                    ((d, c[field]) for d, c in self.domain_action_counts.items() if c[field] > 0),
+                    key=lambda item: (-item[1], item[0]),
+                    default=("", 0),
+                )
+                setattr(self, attribute, {"domain": domain, "count": count})
+        with self._live_snapshot_cache_lock:
+            self._live_snapshot_cache = None
+            self._live_snapshot_cache_ts = 0.0
+
     def get_live_telemetry_snapshot(self):
         with self._live_snapshot_cache_lock:
             now_mono = time.monotonic()

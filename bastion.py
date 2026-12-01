@@ -253,6 +253,8 @@ class Bastion:
 
             dash_thread = threading.Thread(target=run_dashboard_thread, args=(self.dash_port,), daemon=True)
             dash_thread.start()
+            # Runs on its own thread so deleting old history never blocks DNS answers.
+            self.resolver.history_retention.start()
 
             logger.info(
                 f"Bastion {'dual-stack' if ipv6_enabled else 'IPv4-only'} TCP DNS listener active on port {self.port}"
@@ -272,6 +274,7 @@ class Bastion:
                 await tcp_server.wait_closed()
             elif tcp_socket is not None:
                 tcp_socket.close()
+            self.resolver.history_retention.stop()
             for t in background_tasks:
                 t.cancel()
             if background_tasks:

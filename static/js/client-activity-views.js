@@ -95,8 +95,14 @@
   }
 
   /* ---- UI state ---- */
-  let view = "lines";
-  try { if (localStorage.getItem("bastion_client_view") === "flow") view = "flow"; } catch (_) {}
+  let view = "flow", viewOwner = "";
+  const viewKey = () => history24PreferenceKey("clients-view");   // per signed-in user
+  function loadViewChoice() {
+    if (viewOwner === viewKey()) return;
+    viewOwner = viewKey();
+    view = "flow";
+    try { if (localStorage.getItem(viewOwner) === "lines") view = "lines"; } catch (_) {}
+  }
   let ui = null, hover = null, labelSig = "", lastFrame = 0, lastMode = "";
   let particles = [], pulseAge = PULSE_EVERY, pulses = 0;
   const debt = new Map();
@@ -167,7 +173,7 @@
       const b = e.target.closest("[data-cav]");
       if (!b) return;
       view = b.dataset.cav;
-      try { localStorage.setItem("bastion_client_view", view); } catch (_) {}
+      try { localStorage.setItem(viewKey(), view); } catch (_) {}
       syncVisibility(u);
     });
 
@@ -176,6 +182,10 @@
 
     watchPointer(bars);
 
+    // The Flow note sits in the footer row, level with the Live Stream / 24h switch.
+    const footer = controls.closest(".history-24-chart-footer");
+    if (footer) footer.insertBefore(u.note, footer.firstChild);
+
     syncVisibility(u);
     return u;
   }
@@ -183,6 +193,7 @@
   // Flow replaces the live line chart only. In 24h the original bar chart is always shown.
   function syncVisibility(u = ui) {
     if (!u) return;
+    loadViewChoice();
     const is24 = Boolean(history24Modes.clients);
     const mode = `${view}|${is24}`;
     for (const b of u.switcher.children) b.setAttribute("aria-pressed", String(b.dataset.cav === view));
@@ -192,6 +203,7 @@
     const flow = view === "flow" && !is24;
     u.switcher.hidden = is24;
     u.root.hidden = !flow;
+    u.note.hidden = !flow;
     u.card.classList.toggle("cav-flow", flow);
     particles = []; debt.clear(); labelSig = ""; hover = null; pulseAge = PULSE_EVERY;
     u.tip.hidden = true; u.marker.hidden = true;
@@ -340,15 +352,13 @@
     debt.set(key, left);
   }
 
-  // The owl is the app's own logo file, drawn without its dark square (so the paths lead into its shield)
-  // and without the two red marks. The file itself is not changed.
+  // The owl is the app's own logo file, drawn without its dark square so the paths lead into its shield.
   const owl = {image: null, bitmap: null, size: 0};
   const OWL = {box: 120, centerX: 60, centerY: 59.5, halfWidth: 44, halfHeight: 54.5,
     outline: new Path2D("M60 5 104 21v35c0 27-18 45-44 58C34 101 16 83 16 56V21L60 5Z")};
   fetch(OWL_SRC).then(r => (r.ok ? r.text() : Promise.reject(new Error(r.status)))).then(svg => {
     const art = svg
       .replace(/<rect width="120" height="120"[^>]*\/>/, "")      // the dark square
-      .replace(/<path[^>]*stroke="#fa5263"[^>]*\/>/, "")          // the two red marks beside the ear
       .replace("<svg ", '<svg width="480" height="480" ');
     const image = new Image();
     image.onload = () => { owl.image = image; };
@@ -433,6 +443,81 @@
     return canvas;
   }
 
+  /* ---- the sinkhole: blocked queries drop from the shield, roll into it and are gone ---- */
+  const SINK_SECONDS = 1.15;                 // one dot's whole trip, at normal speed
+  const SINK_FALL = 0.46, SINK_ROLL = 0.80;  // share of the trip spent falling, then rolling; then it sinks
+
+  // Below and to the left of the shield, clear of the client lines and always inside the chart.
+  function sinkholeAt(narrow, startX, exit, cy, height) {
+    const rx = narrow ? 14 : 31, ry = narrow ? 5 : 8.5;
+    const away = narrow ? 31 : Math.min(82, Math.max(rx + 30, (exit - startX) * 0.35));
+    return {x: exit - away, y: Math.min(cy + (narrow ? 120 : 104), height - ry - 1), rx, ry,
+      land: exit - (narrow ? 3 : Math.min(26, away * 0.32)), exit, narrow};
+  }
+
+  function drawSinkhole(g, h, c) {
+    const oval = (y, rx, ry) => { g.beginPath(); g.ellipse(h.x, y, rx, ry, 0, 0, Math.PI * 2); };
+    oval(h.y, h.rx, h.ry);
+    g.fillStyle = c.line;                    // the inside wall, in the theme's border color
+    g.fill();
+    g.save();
+    g.clip();
+    oval(h.y + h.ry * 0.55, h.rx * 0.9, h.ry * 0.95);
+    g.fillStyle = "rgba(0,0,0,.82)";         // the drop
+    g.fill();
+    g.restore();
+    oval(h.y, h.rx, h.ry);
+    g.globalAlpha = 0.75;
+    g.strokeStyle = c.muted;                 // a thin rim, no glow
+    g.lineWidth = 1.3;
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+
+  // t runs from 0 (leaving the shield) to 1 (gone).
+  function drawSinking(g, p, h, cy, color) {
+    const R = 3.4, t = p.t, floor = h.y - R + 1, rim = h.x + h.rx * 0.72;
+    const jitter = p.drift * (h.narrow ? 0.3 : 0.75);   // so a burst does not look like a chain
+    let x, y, r = R, alpha = 1, spin = 0, sinking = false;
+    if (t < SINK_FALL) {
+      const f = t / SINK_FALL;
+      x = h.exit + (h.land - h.exit) * f + jitter * f - Math.sin(f * Math.PI) * (h.narrow ? 7 : 0);
+      y = cy + (floor - cy) * f * f;
+    } else if (t < SINK_ROLL) {
+      const f = (t - SINK_FALL) / (SINK_ROLL - SINK_FALL), from = h.land + jitter;
+      x = from + (rim - from) * f * (1.35 - 0.35 * f);
+      y = floor - (f < 0.38 ? Math.sin(f / 0.38 * Math.PI) * 5 : 0);   // one small bounce
+      spin = (h.land - x) / R;
+    } else {
+      const f = (t - SINK_ROLL) / (1 - SINK_ROLL);
+      x = rim + (h.x + h.rx * 0.1 - rim) * f;
+      y = floor + f * f * (R + h.ry + 2);
+      r = R * (1 - 0.55 * f);
+      alpha = 1 - f * f * f;
+      spin = (h.land - rim) / R + f * 3;
+      sinking = true;
+    }
+    g.save();
+    if (sinking) {                           // below the front edge the dot is out of sight
+      g.beginPath();
+      g.rect(h.x - h.rx - 12, 0, 2 * h.rx + 24, h.y);
+      g.ellipse(h.x, h.y, h.rx - 0.8, h.ry - 0.8, 0, 0, Math.PI * 2);
+      g.clip();
+    }
+    g.globalAlpha = Math.max(0, alpha);
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    if (spin) {                              // a small highlight that turns, so the roll can be seen
+      g.fillStyle = "rgba(255,255,255,.75)";
+      g.beginPath();
+      g.arc(x + Math.cos(-spin) * r * 0.5, y + Math.sin(-spin) * r * 0.5, r * 0.27, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  }
+
   function drawFlow(series, narrow, dt) {
     const ROW = 36, height = Math.max(250, series.length * ROW + 24);
     const nameW = narrow ? 128 : 224;
@@ -490,14 +575,23 @@
     g.globalAlpha = 1;
     g.lineCap = "butt";
 
+    const hole = sinkholeAt(narrow, startX, shieldX - edge, cy, height);
+    drawSinkhole(g, hole, c);
+
     const yFor = new Map(series.map((s, i) => [s.k, ys[i]]));
     pulseAge += dt;
     for (const p of particles) {
       const y0 = yFor.get(p.k);
       if (y0 === undefined) { p.p = 9; continue; }
       const arriving = p.p < 1;
-      p.p += dt * p.speed;
+      if (arriving || !p.blocked) p.p += dt * p.speed;
       if (arriving && p.p >= 1 && p.blocked && pulseAge >= PULSE_EVERY) { pulseAge = 0; pulses += 1; }
+      if (p.blocked && p.p >= 1) {           // into the sinkhole
+        p.t = (p.t || 0) + dt / (SINK_SECONDS * (0.84 + 0.9 * (p.speed - 0.72)));
+        if (p.t >= 1) p.p = 9;
+        else drawSinking(g, p, hole, cy, c.block);
+        continue;
+      }
       let x, y, color = p.color, alpha = 1;
       if (p.p < 1) {
         const u = p.p, v = 1 - u;
@@ -508,22 +602,15 @@
       } else {
         const u = (p.p - 1) / 0.7;
         if (u >= 1) continue;
-        if (p.blocked) {
-          x = shieldX - edge - Math.sin(u * 1.4) * 24;
-          y = cy + u * u * 84 + p.drift * u * 2;
-          color = c.block;
-          alpha = 1 - u;
-        } else {
-          x = shieldX + edge + (endX - endGap - shieldX - edge) * u;
-          y = cy + p.drift * 0.2;
-          color = c.allow;
-          alpha = Math.min(1, (1 - u) * 5);
-        }
+        x = shieldX + edge + (endX - endGap - shieldX - edge) * u;
+        y = cy + p.drift * 0.2;
+        color = c.allow;
+        alpha = Math.min(1, (1 - u) * 5);
       }
       g.globalAlpha = Math.max(0, alpha);
       g.fillStyle = color;
       g.beginPath();
-      g.arc(x, y, p.blocked && p.p >= 1 ? 3.4 : 2.9, 0, Math.PI * 2);
+      g.arc(x, y, 2.9, 0, Math.PI * 2);
       g.fill();
     }
     g.globalAlpha = 1;

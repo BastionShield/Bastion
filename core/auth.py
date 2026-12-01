@@ -260,7 +260,7 @@ class AuthManager:
                             appearance_theme TEXT NOT NULL DEFAULT 'dark',
                             dashboard_kpi_order TEXT NOT NULL DEFAULT '[]',
                             dashboard_kpi_position TEXT NOT NULL DEFAULT 'right',
-                            dashboard_section_order TEXT NOT NULL DEFAULT '["actions","clients","traffic"]',
+                            dashboard_section_order TEXT NOT NULL DEFAULT '["clients","actions","traffic"]',
                             must_change_password INTEGER NOT NULL DEFAULT 0,
                             created_at REAL NOT NULL,
                             last_login REAL DEFAULT NULL
@@ -276,7 +276,15 @@ class AuthManager:
                     if "dashboard_kpi_position" not in user_columns:
                         conn.execute("ALTER TABLE users ADD COLUMN dashboard_kpi_position TEXT NOT NULL DEFAULT 'right'")
                     if "dashboard_section_order" not in user_columns:
-                        conn.execute("ALTER TABLE users ADD COLUMN dashboard_section_order TEXT NOT NULL DEFAULT '[\"actions\",\"clients\",\"traffic\"]'")
+                        conn.execute("ALTER TABLE users ADD COLUMN dashboard_section_order TEXT NOT NULL DEFAULT '[\"clients\",\"actions\",\"traffic\"]'")
+                    if "dashboard_layout_version" not in user_columns:
+                        # Run once: older installs stored the previous default order, which was
+                        # displayed as Client Activity first. Later choices are kept as saved.
+                        conn.execute(
+                            "UPDATE users SET dashboard_section_order = '[\"clients\",\"actions\",\"traffic\"]' "
+                            "WHERE REPLACE(dashboard_section_order, ' ', '') = '[\"actions\",\"clients\",\"traffic\"]'"
+                        )
+                        conn.execute("ALTER TABLE users ADD COLUMN dashboard_layout_version INTEGER NOT NULL DEFAULT 1")
                     conn.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(LOWER(username))")
             _INITIALIZED_AUTH_DBS.add(self.shield_db_path)
 
@@ -296,12 +304,12 @@ class AuthManager:
         except Exception:
             dashboard_order = []
         try:
-            section_order = json.loads(row["dashboard_section_order"] or '["actions","clients","traffic"]') if "dashboard_section_order" in row.keys() else ["actions", "clients", "traffic"]
+            section_order = json.loads(row["dashboard_section_order"] or '["clients","actions","traffic"]') if "dashboard_section_order" in row.keys() else ["clients", "actions", "traffic"]
         except Exception:
-            section_order = ["actions", "clients", "traffic"]
+            section_order = ["clients", "actions", "traffic"]
         valid_sections = {"actions", "clients", "traffic"}
         section_order = list(dict.fromkeys(str(key) for key in section_order if str(key) in valid_sections)) if isinstance(section_order, list) else []
-        section_order.extend(key for key in ("actions", "clients", "traffic") if key not in section_order)
+        section_order.extend(key for key in ("clients", "actions", "traffic") if key not in section_order)
         valid_dashboard_cards = {"queries", "resolver", "cache", "latency", "blocked", "top_blocked", "top_allowed", "top_client", "rules", "uptime"}
         if not isinstance(dashboard_order, list):
             dashboard_order = []
@@ -346,8 +354,8 @@ class AuthManager:
                         return False, "Initial admin account already exists"
                     cur = conn.execute(
                         """
-                        INSERT INTO users (username, display_name, password_hash, role, assigned_devices, appearance_theme, must_change_password, created_at, last_login)
-                        VALUES (?, ?, ?, 'admin', '[]', 'dark', 0, ?, ?)
+                        INSERT INTO users (username, display_name, password_hash, role, assigned_devices, appearance_theme, dashboard_section_order, must_change_password, created_at, last_login)
+                        VALUES (?, ?, ?, 'admin', '[]', 'dark', '[\"clients\",\"actions\",\"traffic\"]', 0, ?, ?)
                         """,
                         (clean_user, clean_disp, pw_hash, now, now),
                     )
@@ -417,8 +425,8 @@ class AuthManager:
                 with conn:
                     cur = conn.execute(
                         """
-                        INSERT INTO users (username, display_name, password_hash, role, assigned_devices, appearance_theme, must_change_password, created_at, last_login)
-                        VALUES (?, ?, ?, ?, ?, 'dark', ?, ?, NULL)
+                        INSERT INTO users (username, display_name, password_hash, role, assigned_devices, appearance_theme, dashboard_section_order, must_change_password, created_at, last_login)
+                        VALUES (?, ?, ?, ?, ?, 'dark', '[\"clients\",\"actions\",\"traffic\"]', ?, ?, NULL)
                         """,
                         (clean_user, clean_disp, pw_hash, clean_role, devs_json, 1 if must_change_password else 0, now),
                     )
