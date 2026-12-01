@@ -491,6 +491,8 @@ tr.new td{animation:flash 1.2s}
 .ai-agg-box.has-help{flex-wrap:wrap;max-width:min(100%,420px);justify-content:flex-start}
 .exp-aggression-help{flex:1 0 100%;max-width:390px;font-size:10px;line-height:1.4;color:var(--mut);white-space:normal}
 .exp-explanation-card{margin-bottom:14px;line-height:1.5}
+.unified-settings-panel[data-settings-panel="experimental"]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
+.unified-settings-panel[data-settings-panel="experimental"]>*{margin-block:0!important}
 .exp-explanation-card h2{align-items:center;gap:10px;flex-wrap:wrap}
 .exp-explanation-card h2 small{font-size:10px;font-weight:500;color:var(--mut)}
 .exp-explanation-lead{margin:0 0 12px;color:var(--tx);font-size:13px}
@@ -509,6 +511,9 @@ tr.new td{animation:flash 1.2s}
 
 /* Phase 3: DNS Settings Page Styling */
 .dns-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;padding-bottom:6px}
+.settings-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.unified-settings-panel[data-settings-panel="dns-network"]>.card+.card{margin-top:14px}
+.unified-settings-panel[data-settings-panel="dns-network"]>.sticky-save-bar{margin-top:14px}
 .preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:12px}
 .preset-card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;user-select:none;transition:border-color .15s,background .15s}
 .preset-card:hover{border-color:var(--accent)}
@@ -949,6 +954,7 @@ footer b{color:var(--tx);font-weight:500}
   .unified-settings-heading,.unified-settings-heading>div{min-width:0;max-width:100%;}
   .unified-settings-heading p{overflow-wrap:anywhere;}
   .dns-grid{grid-template-columns:minmax(0,1fr);}
+  .settings-grid{grid-template-columns:minmax(0,1fr);}
   .dns-grid>.card,.unified-settings-panel .card{min-width:0;max-width:100%;}
   .sticky-save-bar{position:static;align-items:stretch;flex-direction:column;padding:10px;}
   .sticky-save-bar>.row{width:100%;flex-wrap:wrap;}
