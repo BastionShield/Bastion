@@ -1,0 +1,46 @@
+/* Chart trial: Client Activity Lines / Flow switch and 24h bar popups. See static/js/client-activity-views.js. */
+/* Classes, not IDs: the card's drag preview is a copy with every ID removed. */
+.card.cav-flow .cav-swappable{display:none!important}
+.card.cav-anchor{position:relative}
+
+.cav{width:100%;min-width:0}
+.cav[hidden],.cav-switch[hidden]{display:none!important}
+.cav-stage{position:relative;width:100%;min-height:120px}
+.cav-canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:pan-y}
+.cav-labels{position:absolute;inset:0;pointer-events:none}
+.cav-node{position:absolute;left:0;display:flex;align-items:center;justify-content:flex-end}
+.cav-name{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;padding:2px 6px;border:1px solid transparent;border-radius:6px;white-space:nowrap}
+.cav-name-text{overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:11.5px;color:var(--text-primary)}
+.cav-name .client-blocked-services{margin-left:0;flex:0 0 auto}
+.cav-name .client-blocked-service-icon{width:14px;height:14px;min-width:14px}
+.cav-swatch{flex:none;width:8px;height:8px;border-radius:2px}
+.cav-click{cursor:pointer;user-select:none}
+.cav-click .cav-name-text{border-bottom:1px dashed color-mix(in srgb,var(--text-muted) 55%,transparent)}
+.cav-click:hover,.cav-click:focus-visible{background:var(--bg-elevated);border-color:color-mix(in srgb,var(--accent-primary) 45%,var(--border-color));outline:none}
+body.rbac-readonly .cav-name{cursor:default}
+
+.cav-marker{position:absolute;z-index:4;pointer-events:none;background:var(--text-primary);opacity:.18}
+.cav-tip{position:absolute;z-index:5;pointer-events:none;background:var(--bg-elevated);border:1px solid var(--border-color);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;white-space:nowrap;color:var(--text-primary)}
+.cav-tip em{font-style:normal;color:var(--text-muted)}
+.cav-tip-row{display:flex;align-items:center;gap:6px}
+.cav-tip-mark{display:inline-flex;justify-content:center;align-items:center;width:15px}
+.cav-tip-mark svg{width:13px;height:13px}
+.cav-tip[hidden],.cav-marker[hidden],.cav-empty[hidden]{display:none!important}
+.cav-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.cav-note{margin-top:4px;font-size:10.5px;color:var(--text-muted);min-height:15px}
+.cav-grouped{margin-top:8px;font-size:10.5px;color:var(--text-muted)}
+.cav-grouped[hidden]{display:none!important}
+
+.cav-switch{display:inline-flex;flex:none;margin-left:auto;gap:2px;padding:2px;border:1px solid var(--border-color);border-radius:999px}
+.cav-switch button{font:600 11px var(--sans);color:var(--text-muted);background:transparent;border:0;border-radius:999px;padding:3px 11px;cursor:pointer}
+.cav-switch button[aria-pressed="true"]{background:var(--accent-soft);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--accent-primary)}
+.cav-switch button:focus-visible{outline:2px solid var(--accent-primary);outline-offset:1px}
+.card.cav-flow .history-24-graph-controls{margin-left:auto}
+
+@media(max-width:620px){
+  .cav-node .cav-name{padding:2px 3px;gap:4px}
+  .cav-node .client-blocked-services{display:none}
+  .cav-node .cav-name-text{font-size:10.5px}
+  .cav-switch button{padding:3px 8px;font-size:10px}
+  .cav-tip{font-size:10.5px;line-height:1.45;padding:6px 8px}
+}

@@ -1283,6 +1283,7 @@ async function refresh24HourCharts() {
     const payload = await api("/api/chart-history/24h");
     if (!history24Enabled) return;
     history24Data = build24HourChartData(payload);
+    window.BastionClientViews?.ingestDay(payload);
     history24ClientSeries = history24Data.clientSeries;
     draw24HourCharts();
     legend(chC, byId("lgC"));
@@ -4718,6 +4719,7 @@ async function poll() {
     prevA = {...A};
     prevC = {...canonCounts};
     prevT = now;
+    window.BastionClientViews?.ingestStats(s, now);
     legend(chA, byId("lgA"));
     legend(chC, byId("lgC"));
 
