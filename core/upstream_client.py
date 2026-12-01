@@ -26,6 +26,44 @@ from core.policy_engine import KNOWN_DOT_SNI_BY_IP
 
 logger = logging.getLogger("BastionUpstream")
 
+# Error replies that may legitimately omit the question section. None of these
+# are cached; NXDOMAIN is deliberately excluded because it can be.
+_QUESTIONLESS_RCODES = frozenset({
+    dns.rcode.FORMERR, dns.rcode.SERVFAIL, dns.rcode.NOTIMP, dns.rcode.REFUSED,
+})
+
+
+def _wire_question_key(wire):
+    """
+    Return the first question of a DNS message as comparable bytes (name with
+    ASCII case folded, then type and class), or None if it cannot be read.
+    """
+    offset = 12
+    while offset < len(wire):
+        length = wire[offset]
+        if length == 0:
+            end = offset + 1
+            if end + 4 > len(wire):
+                return None
+            # Label length octets are 0-63, so lower() only changes name letters.
+            return wire[12:end].lower() + wire[end:end + 4]
+        if length > 63:  # A compression pointer is not valid in the first question.
+            return None
+        offset += 1 + length
+    return None
+
+
+def _udp_reply_matches(data, expected_question):
+    """True if `data` is a response to the question that was sent."""
+    if len(data) < 12:
+        return False
+    flags, question_count = struct.unpack("!HH", data[2:6])
+    if not flags & 0x8000:  # QR bit: must be a response.
+        return False
+    if question_count == 0:
+        return (flags & 0x000F) in _QUESTIONLESS_RCODES
+    return question_count == 1 and _wire_question_key(data) == expected_question
+
 
 class _AsyncUDPUpstreamProtocol(asyncio.DatagramProtocol):
     def __init__(self, upstream_client, endpoint):
@@ -179,12 +217,20 @@ class UpstreamClient:
         if not data or len(data) < 2:
             return
         txid, = struct.unpack("!H", data[:2])
-        future = self._udp_pending.get((endpoint, txid))
-        if future is not None and not future.done():
-            future.set_result(data)
+        pending = self._udp_pending.get((endpoint, txid))
+        if pending is None:
+            return
+        future, expected_question = pending
+        if future.done():
+            return
+        if not _udp_reply_matches(data, expected_question):
+            # Keep waiting: the genuine reply may still arrive before the timeout.
+            logger.debug("Ignored non-matching UDP reply from upstream %s:%s", *endpoint)
+            return
+        future.set_result(data)
 
     def _fail_udp_endpoint(self, endpoint, exc):
-        for (pending_endpoint, _), future in list(self._udp_pending.items()):
+        for (pending_endpoint, _), (future, _question) in list(self._udp_pending.items()):
             if pending_endpoint == endpoint and not future.done():
                 future.set_exception(exc)
 
@@ -198,6 +244,9 @@ class UpstreamClient:
     async def send_raw_udp_query(self, raw_wire, host, port=53, timeout=1.8):
         if not raw_wire or len(raw_wire) < 2:
             raise ValueError("DNS query wire message is too short")
+        expected_question = _wire_question_key(raw_wire)
+        if expected_question is None:
+            raise ValueError("DNS query wire message has no readable question")
         loop = asyncio.get_running_loop()
         endpoint = (host, int(port))
         transport = await self._get_udp_transport(endpoint)
@@ -214,12 +263,13 @@ class UpstreamClient:
 
         fut = loop.create_future()
         pending_key = (endpoint, txid)
-        self._udp_pending[pending_key] = fut
+        pending = (fut, expected_question)
+        self._udp_pending[pending_key] = pending
         try:
             transport.sendto(struct.pack("!H", txid) + raw_wire[2:])
             return await asyncio.wait_for(fut, timeout=timeout)
         finally:
-            if self._udp_pending.get(pending_key) is fut:
+            if self._udp_pending.get(pending_key) is pending:
                 self._udp_pending.pop(pending_key, None)
 
     async def send_raw_tcp_query(self, raw_wire, host, port=53, timeout=2.5):
@@ -231,7 +281,9 @@ class UpstreamClient:
         pool = self._stream_pools.get(key)
         if pool is None:
             pool = {
-                "available": asyncio.Queue(maxsize=self._stream_pool_max_per_target),
+                # Idle (reader, writer) pairs, plus None markers that wake waiters
+                # when a slot is freed. "created" enforces the connection limit.
+                "available": asyncio.Queue(),
                 "created": 0,
                 "create_lock": asyncio.Lock(),
                 "writers": set(),
@@ -239,46 +291,73 @@ class UpstreamClient:
             self._stream_pools[key] = pool
         return pool
 
-    async def _acquire_stream(self, pool, connect_coro, timeout):
+    async def _acquire_stream(self, pool, connect_coro, timeout, fresh=False):
+        """
+        Return an idle or new upstream stream. Waiting for a free slot is bounded
+        by `timeout`. With `fresh=True` (a retry), never return an idle stream.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
         while True:
-            try:
-                reader, writer = pool["available"].get_nowait()
-            except asyncio.QueueEmpty:
-                async with pool["create_lock"]:
-                    create_new = pool["created"] < self._stream_pool_max_per_target
-                    if create_new:
-                        pool["created"] += 1
-                if create_new:
-                    try:
-                        reader, writer = await asyncio.wait_for(connect_coro(), timeout=timeout)
-                    except BaseException:
-                        async with pool["create_lock"]:
-                            pool["created"] = max(0, pool["created"] - 1)
-                        raise
-                    pool["writers"].add(writer)
-                    ssl_obj = writer.get_extra_info("ssl_object")
-                    if ssl_obj is not None:
+            item = None
+            if not (fresh and pool["created"] < self._stream_pool_max_per_target):
+                try:
+                    item = pool["available"].get_nowait()
+                except asyncio.QueueEmpty:
+                    async with pool["create_lock"]:
+                        has_capacity = pool["created"] < self._stream_pool_max_per_target
+                    if not has_capacity:
                         try:
-                            pool["tls_info"] = {
-                                "cipher": (ssl_obj.cipher() or ("TLS",))[0],
-                                "version": ssl_obj.version() or "TLS",
-                            }
-                        except Exception:
-                            pool["tls_info"] = {"cipher": "TLS", "version": "TLS"}
-                    return reader, writer
-                reader, writer = await pool["available"].get()
+                            item = await asyncio.wait_for(
+                                pool["available"].get(), timeout=max(0.0, deadline - loop.time())
+                            )
+                        except asyncio.TimeoutError:
+                            raise TimeoutError("Timed out waiting for a free upstream connection") from None
+                    else:
+                        item = False  # Nothing idle, but there is room to connect.
+                if item is None:
+                    continue  # A slot was freed; re-check the pool.
 
-            if writer.is_closing():
-                pool["writers"].discard(writer)
-                async with pool["create_lock"]:
-                    pool["created"] = max(0, pool["created"] - 1)
-                continue
+            if item:
+                reader, writer = item
+                # at_eof() detects an idle connection that the upstream has closed.
+                if fresh or writer.is_closing() or reader.at_eof():
+                    # Do not await the close: it could delay this query.
+                    pool["writers"].discard(writer)
+                    writer.close()
+                    self._release_stream_slot(pool)
+                    continue
+                return reader, writer
+
+            async with pool["create_lock"]:
+                if pool["created"] >= self._stream_pool_max_per_target:
+                    continue
+                pool["created"] += 1
+            try:
+                reader, writer = await asyncio.wait_for(connect_coro(), timeout=timeout)
+            except BaseException:
+                self._release_stream_slot(pool)
+                raise
+            pool["writers"].add(writer)
+            ssl_obj = writer.get_extra_info("ssl_object")
+            if ssl_obj is not None:
+                try:
+                    pool["tls_info"] = {
+                        "cipher": (ssl_obj.cipher() or ("TLS",))[0],
+                        "version": ssl_obj.version() or "TLS",
+                    }
+                except Exception:
+                    pool["tls_info"] = {"cipher": "TLS", "version": "TLS"}
             return reader, writer
+
+    @staticmethod
+    def _release_stream_slot(pool):
+        pool["created"] = max(0, pool["created"] - 1)
+        pool["available"].put_nowait(None)
 
     async def _discard_stream(self, pool, writer):
         pool["writers"].discard(writer)
-        async with pool["create_lock"]:
-            pool["created"] = max(0, pool["created"] - 1)
+        self._release_stream_slot(pool)
         try:
             writer.close()
             await asyncio.wait_for(writer.wait_closed(), timeout=1.0)
@@ -302,7 +381,7 @@ class UpstreamClient:
 
         last_error = None
         for attempt in range(2):
-            reader, writer = await self._acquire_stream(pool, connect, timeout)
+            reader, writer = await self._acquire_stream(pool, connect, timeout, fresh=attempt > 0)
             try:
                 writer.write(struct.pack("!H", len(raw_wire)) + raw_wire)
                 await asyncio.wait_for(writer.drain(), timeout=timeout)
@@ -603,7 +682,18 @@ class UpstreamClient:
 
         targets = list(upstream_targets or [])
         if not targets:
-            targets = [{"raw": "1.1.1.1", "proto": "udp", "host": "1.1.1.1", "port": 53, "label": "1.1.1.1"}]
+            # Fail closed: an empty list means no upstream is allowed (the geofence rejected
+            # them all). Never substitute a resolver or a weaker transport.
+            self._record_servfail()
+            self._record_event(
+                "upstream_failure", "No upstream resolver is allowed; SERVFAIL returned", severity="ERROR",
+                details={"upstreams": [], "error": "No allowed upstream. Check the upstream geofence settings."},
+            )
+            if query_msg is not None:
+                fail = dns.message.make_response(query_msg)
+                fail.set_rcode(dns.rcode.SERVFAIL)
+                return fail.to_wire()
+            return None
 
         if routing_strategy == "parallel" and len(targets) > 1:
             tasks = []

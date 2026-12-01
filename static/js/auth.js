@@ -607,9 +607,16 @@ function mountUserProfilePanel() {
   if (card.parentElement !== targetParent) targetParent.appendChild(card);
 
   const scopedDevs = Array.isArray(currentUser.assigned_devices) ? currentUser.assigned_devices : [];
+  // Only IP entries grant access; MAC or name entries saved by earlier builds do not.
+  const isIpEntry = value => {
+    const entry = String(value).trim().toLowerCase().replace(/^ip:/, "");
+    if (/^([0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}$/.test(entry)) return false;
+    return /^(\d{1,3}\.){3}\d{1,3}$/.test(entry) || /^[0-9a-f.]*:[0-9a-f:.]*(%\S+)?$/.test(entry);
+  };
+  const scopeNote = scopedDevs.some(isIpEntry) ? "" : " (no IP address assigned: no device data is shown)";
   const devSummary = isAdminUser()
     ? "All network devices (Administrator)"
-    : (scopedDevs.length ? scopedDevs.join(", ") : "All network devices (Read-Only)");
+    : (scopedDevs.length ? scopedDevs.join(", ") + scopeNote : "All network devices (Read-Only)");
 
   card.innerHTML = `
     <h2>
@@ -651,7 +658,7 @@ function mountUserProfilePanel() {
           <option value="user">user (read-only)</option>
           <option value="admin">admin (full access)</option>
         </select>
-        <input id="admNewDevsIn" class="mono" placeholder="Assigned IPs/MACs (blank = all devices)" title="Comma-separated IP addresses or MAC addresses" style="flex:1;min-width:190px">
+        <input id="admNewDevsIn" class="mono" placeholder="Assigned IPs (blank = all devices)" title="Comma-separated IPv4 or IPv6 addresses. MAC addresses and device names are not supported." style="flex:1;min-width:190px">
         <button type="submit" class="btn sm pri" id="admCreateUserBtn">+ Add User</button>
       </form>
       <div class="tw" style="max-height:240px">
@@ -826,7 +833,7 @@ function renderAdminUsersTable() {
     ["Username", u => `<b class="mono">${esc(u.username)}</b>`, "mono"],
     ["Display Name", u => esc(u.display_name || u.username)],
     ["Role", u => pill(u.role === "admin" ? "allow" : "type-pill", u.role)],
-    ["Assigned Devices", u => `<input type="text" class="mono admin-assigned-devices-input" data-adm-assigned-input="${u.id}" aria-label="Assigned devices for ${esc(u.username)}" value="${esc((u.assigned_devices || []).join(", "))}" placeholder="All network devices" title="Comma-separated IP addresses or MAC addresses">`, "mono"],
+    ["Assigned Devices", u => `<input type="text" class="mono admin-assigned-devices-input" data-adm-assigned-input="${u.id}" aria-label="Assigned devices for ${esc(u.username)}" value="${esc((u.assigned_devices || []).join(", "))}" placeholder="All network devices" title="Comma-separated IPv4 or IPv6 addresses. MAC addresses and device names are not supported.">`, "mono"],
     ["Actions", u => {
       const nextRole = u.role === "admin" ? "user" : "admin";
       const isSelf = currentUser && Number(currentUser.id) === Number(u.id);

@@ -8,11 +8,11 @@ Clients with no DNS activity for more than seven days appear in the **Dormant De
 
 The built-in **All** group applies to all devices. Administrators can create additional groups, assign clients to one or more groups, and configure service restrictions. A client can have both the built-in All membership and additional memberships; service policies are evaluated against the client-level rules and applicable group rules. Removing a client from a custom group changes which group policies it inherits; it does not disconnect the device.
 
-Blocklist feed targeting is group-scoped as well. In **Blocklists → Target Groups**, a feed may target **All** or one or more custom groups; Bastion does not assign feeds directly to individual clients. Clients in multiple groups receive the union of feeds assigned to those groups. **All** is the default and minimum selection. Feed target changes remain staged until **Sync Shield** succeeds. If you delete a group used by a feed, Bastion removes that target; if it was the last target, the feed is staged for **All** and the UI reports that fallback. See [Filtering and Blocklists](Filtering-and-Blocklists.md) for the editor and sync behavior.
+Blocklist feed targeting is group-scoped as well. Under **Target Groups** in **Settings → Filtering Policies → Blocklists**, a feed may target **All** or one or more custom groups; Bastion does not assign feeds directly to individual clients. Clients in multiple groups receive the union of feeds assigned to those groups. **All** is the default and minimum selection. Feed target changes remain staged until **Sync Shield** succeeds. If you delete a group used by a feed, Bastion removes that target; if it was the last target, the feed is staged for **All** and the UI reports that fallback. See [Filtering and Blocklists](Filtering-and-Blocklists.md) for the editor and sync behavior.
 
 ## Service policies
 
-Open **Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.
+Open **Settings → Filtering Policies → Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.
 
 For an individual device, open **Clients & Groups → [device] → Blocked Services** in Client Inspector. Search or choose a category, then click a service card/switch to block or unblock that catalogued service for that device. Use the card's **Always**, **Timer**, or **Schedule** timing control before applying a new block. Timers expire; recurring schedules use selected days and local start/end times.
 
@@ -22,7 +22,7 @@ Service rules can be permanent, one-shot timers, or recurring schedules. See [Sc
 
 ## CIDR subnet policies
 
-Administrators open **Defense Center → Multi-VLAN / Subnet Aware Policy Mapping**. Add an IPv4 or IPv6 CIDR, a label, and a policy mode. Tunneling detection controls are under **Settings → Threat Detection**. The implementation supports `standard`, `bypass`, `strict_block`, and `audit_only`, plus the `Block telemetry` option. Bastion matches the source client IP against CIDR ranges; it does not read VLAN tags. Use separate IP subnets for VLANs if you want different postures.
+Administrators open **Settings → Filtering Policies → Subnet Policies** and use **Multi-VLAN / Subnet Aware Policy Mapping**. Add an IPv4 or IPv6 CIDR, a label, and a policy mode. Tunneling detection controls are under **Settings → Threat Detection**. The implementation supports `standard`, `bypass`, `strict_block`, and `audit_only`, plus the `Block telemetry` option. Bastion matches the source client IP against CIDR ranges; it does not read VLAN tags. Use separate IP subnets for VLANs if you want different postures.
 
 Examples:
 
@@ -55,14 +55,15 @@ This is the order in the current request path. The emergency global lock and sou
 | 4 | Emergency auto-quarantine | Sinkholes the client. |
 | 5 | Active temporary client/group bypass | Forwards the query. |
 | 6 | Explicit custom Allow rule | Forwards; code comment states it overrides later DNS Lock, tunneling guard, and subnet policy checks. Emergency DNS Lock, protection state, rate limit, and auto-quarantine already ran. |
-| 7 | DNS tunneling heuristic | A match is sinkholed; with auto-isolation enabled it also creates a 60-minute client block-all override. |
+| 7 | DNS tunneling heuristic | A match is sinkholed; with auto-isolation enabled it also creates a 60-minute client block-all override. Built-in protected domains are not inspected. |
 | 8 | Active block-all override / group DNS Lock | Sinkholes the client. |
 | 9 | Most-specific subnet posture | Bypass forwards; telemetry controls may block; audit-only changes later block results to forward/audit. |
 | 10 | Custom Block rules | Sinkhole unless the subnet is audit-only. |
 | 11 | Per-client blocked service, then group blocked service | Client rule is checked first; group rule is checked if no client match/exemption applies. |
-| 12 | Static Shield blocklist | Sinkhole a matched domain unless subnet is audit-only. |
-| 13 | Strict Block unknown-domain gate | Sinkholes a new name not known through existing verdict/protected/observed-domain checks. |
-| 14 | Cached AI verdict | Active non-benign verdicts block unless audit-only; benign/disabled verdicts are allowed. |
-| 15 | Otherwise | Forward to the selected upstream. |
+| 12 | Built-in protected domains | Forwards names under a fixed list of core vendor and cloud domains (`hard_whitelists` in `core/guards.py`, for example `google.com` and `apple.com`), so the later feed, Strict Block, and AI gates never block them. This is not a user Allow rule: DNS Lock, block-all, service blocks, and custom Block rules above still apply. |
+| 13 | Static Shield blocklist | Sinkhole a matched domain unless subnet is audit-only. |
+| 14 | Strict Block unknown-domain gate | Sinkholes a new name not known through existing verdict/protected/observed-domain checks. |
+| 15 | Cached AI verdict | Active non-benign verdicts block unless audit-only; benign/disabled verdicts are allowed. |
+| 16 | Otherwise | Forward to the selected upstream. |
 
 A subnet CIDR is a client-IP match, not an 802.1Q/VLAN-tag match. Network configuration must ensure Bastion sees the intended client source IPs; NAT can collapse many devices to one address.

@@ -2,7 +2,7 @@
 
 ## Schedule a service rule
 
-1. Open **Allow / Deny** and select the target group, or open **Clients & Groups → Client Inspector** for one device.
+1. Open **Settings → Filtering Policies → Allow / Deny** and select the target group, or open **Clients & Groups → Client Inspector** for one device.
 2. Select a service in the service catalog and choose its block state.
 3. Open the timing control and choose **Permanent**, **Timer**, or **Schedule**.
 4. For **Timer**, use a preset/custom duration. For **Schedule**, choose start/end times and active days. Save the policy.
@@ -17,7 +17,7 @@ This blocks DNS requests only when they reach Bastion; it does not disable the d
 
 ## Temporary client/group override
 
-The override controls are in **Allow / Deny → Client & Group Policy Overrides**. Choose **Temp Bypass** or **Block All Access**, select a client or group, choose 15m, 30m, 60m, Indefinite, or Custom, optionally add a note, and click **Activate Temp Bypass** / the corresponding block action. Active overrides are listed on the page and can be revoked early.
+The override controls are in **Settings → Filtering Policies → Allow / Deny**, under **Client & Group Policy Overrides**. Choose **Temp Bypass** or **Block All Access**, select a client or group, choose 15m, 30m, 60m, Indefinite, or Custom, optionally add a note, and click **Activate Temp Bypass** / the corresponding block action. Active overrides are listed on the page and can be revoked early.
 
 Timers expire automatically and normal Shield/service policy resumes. Indefinite overrides have no timer and remain until revoked. Scheduled policy timers and service schedules are evaluated by a background policy worker. Duration parsing clamps finite overrides to a maximum of 30 days; a zero/indefinite value has no expiry.
 

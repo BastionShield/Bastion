@@ -1925,12 +1925,15 @@ class PolicyEngine:
         Evaluates all in-memory security & filtering policies in strict precedence order:
           1. Emergency Auto-Quarantine
           2. Active Client / Group Policy Override
-          3. Explicit Custom Allow Rules
-          4. Shannon Entropy DNS Tunneling & Exfiltration Guard (+ Auto-Isolate)
+          3. Explicit Custom Allow Rules (user-created only)
+          4. Shannon Entropy DNS Tunneling & Exfiltration Guard (+ Auto-Isolate);
+             built-in protected domains are exempt
           5. Active 'Block All Access' Override or Group DNS Lock
           6. Multi-VLAN / Subnet Aware Policy Mapping (bypass, telemetry block, audit_only)
           7. Explicit Custom Block Rules
           8. Per-Client, then Per-Group Blocked Services
+             Built-in protected domains are then forwarded, so the feed, Strict VLAN,
+             and AI steps below never block them (subnet telemetry also exempts them)
           9. Static Shield Blocklist (`BlocklistManager` in-memory set)
          10. Multi-VLAN `strict_block` Unknown Domain Gate
          11. Cached AI Verdicts
@@ -1949,10 +1952,13 @@ class PolicyEngine:
             return "forward", "allow", f"Bypass ({b_reason})", "-"
 
         # 2. Explicit Custom Allow Rules (override DNS Lock, Tunneling Guard, & Subnet Policies)
+        # Built-in protected domains are deliberately excluded here: locks, service
+        # blocks, and custom blocks chosen by the user must still apply to them.
         is_allowed_custom, _ = self.guards.match_custom_allow_only(
             domain,
             active_group_ids=active_group_ids,
             group_names_by_id=group_names_by_id,
+            include_builtin=False,
         )
         if is_allowed_custom:
             return "forward", "guard", "Protected", "-"
@@ -1962,6 +1968,7 @@ class PolicyEngine:
             self.tunneling_detector is not None
             and self.tunneling_detector.enterprise_manager is not None
             and self.tunneling_detector.enterprise_manager.config.get("tunneling_enabled", False)
+            and not self.guards.is_builtin_protected(domain)
         ):
             tun_hit = self.tunneling_detector.inspect_query(norm_ip, domain, qtype=qtype)
             if tun_hit is not None:
@@ -2034,6 +2041,10 @@ class PolicyEngine:
                     else f"Blocked (Service: {svc_name})"
                 )
                 return "sinkhole", "block_static", f"Service ({svc_name})", reason_str
+
+        # Built-in protection: automated filtering (feeds, Strict VLAN, AI) never blocks these.
+        if self.guards.is_builtin_protected(domain):
+            return "forward", "guard", "Protected", "-"
 
         # 8. Static Shield Blocklist (`BlocklistManager` in-memory set)
         matched_source = self.blocklist_manager.get_block_source(domain, active_group_ids=active_group_ids)

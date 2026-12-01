@@ -1,6 +1,6 @@
 # Client Inspector
 
-Client Inspector is the per-device view for reviewing identity, DNS activity, service restrictions, and client-scoped policy overrides. It is available to administrators and management accounts that can inspect clients; regular read-only users cannot open it.
+Client Inspector is the per-device view for reviewing identity, DNS activity, service restrictions, and client-scoped policy overrides. It is available to administrators; regular (**User**, read-only) accounts can't open it.
 
 ## Open the inspector
 
@@ -90,4 +90,4 @@ Columns show **Time**, **Domain**, **Action**, and **Blocklist / Shield**, follo
 - On a blocked row, **Allow ▾** opens scope choices: allow globally for **All Devices**, for one of this client's groups, or for another group. This creates a custom allow rule at that scope; it is not a single-device exception.
 - On an allowed row, **Block** adds an active custom block rule for **All Devices**. It is global, not limited to the inspected client.
 
-A domain action affects future DNS decisions after the policy is applied; it does not undo prior requests or erase query history. Use **Allow / Deny** to inspect and manage saved custom rules.
+A domain action affects future DNS decisions after the policy is applied; it does not undo prior requests or erase query history. Use **Settings → Filtering Policies → Allow / Deny** to inspect and manage saved custom rules.

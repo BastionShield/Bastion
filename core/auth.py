@@ -122,6 +122,34 @@ def normalize_assigned_devices(raw_devices) -> list:
     return items
 
 
+def assigned_devices_error(raw_devices):
+    """
+    Returns why a submitted device assignment cannot be saved, or None if it is valid.
+    Dashboard data can only be restricted by IP address, so other entries are rejected.
+    """
+    if raw_devices is None:
+        return None
+    if isinstance(raw_devices, str):
+        parts = raw_devices.replace("\n", ",").split(",")
+    elif isinstance(raw_devices, (list, tuple, set)):
+        parts = raw_devices
+    else:
+        return "Assigned devices must be a list of IP addresses"
+    for part in parts:
+        value = str(part).strip()
+        if not value:
+            continue
+        candidate = value[3:] if value.lower().startswith("ip:") else value
+        try:
+            ipaddress.ip_address(candidate)
+        except ValueError:
+            return (
+                f"Assigned devices must be IP addresses; '{value[:64]}' is not supported. "
+                "MAC addresses and device names cannot be assigned yet."
+            )
+    return None
+
+
 class AuthManager:
     COOKIE_NAME = "bastion_session"
 
@@ -378,6 +406,9 @@ class AuthManager:
             return False, "Username must be at least 2 characters"
         if not password or len(password) < 6:
             return False, "Password must be at least 6 characters"
+        devices_error = assigned_devices_error(assigned_devices)
+        if devices_error:
+            return False, devices_error
         devs_json = json.dumps(normalize_assigned_devices(assigned_devices))
         pw_hash = hash_password(password)
         now = time.time()
@@ -426,6 +457,9 @@ class AuthManager:
             if assigned_devices is None:
                 next_devs_json = str(row["assigned_devices"] or "[]")
             else:
+                devices_error = assigned_devices_error(assigned_devices)
+                if devices_error:
+                    return False, devices_error
                 next_devs_json = json.dumps(normalize_assigned_devices(assigned_devices))
 
             next_pw_hash = str(row["password_hash"])
@@ -494,8 +528,8 @@ class AuthManager:
         self._ensure_users_table()
         theme = str(theme_id or "").strip().lower()
         valid_themes = {
-            "dark", "light", "nord", "obsidian", "emerald", "sand", "solarized",
-            "amber", "midnight", "forest", "cyberpunk", "sepia", "crimson", "arctic",
+            "dark", "black", "slate", "ocean", "forest", "purple", "espresso",
+            "light", "sand", "sage", "lavender", "rose", "crisp",
         }
         if theme not in valid_themes:
             return False, "Unknown appearance theme"

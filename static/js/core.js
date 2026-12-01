@@ -666,6 +666,35 @@ const mmss = seconds => {
   return (h ? `${h}:${pad(m)}` : pad(m)) + `:${pad(x)}`;
 };
 
+// Stays false until the server reports the saved setting, so the page does not flash grey on load.
+let experimentalAiStateKnown = false;
+
+// Grey out the Experimental results while the saved setting is off. Controls stay usable.
+function renderExperimentalOffState() {
+  const aiCard = byId("tAi")?.closest(".card");
+  // Wait for the Experimental view to be mounted so the notice lands below the setup cards.
+  if (!aiCard || !byId("expCredentialCard")) return;
+  const off = experimentalAiStateKnown && !prot.ai_enabled;
+  let notice = byId("expOffNotice");
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.id = "expOffNotice";
+    notice.className = "exp-off-notice";
+    notice.setAttribute("role", "status");
+    notice.hidden = true;
+    notice.textContent = window.bastionDemoSimulationMode
+      ? "Experimental Demo is off. Sample verdicts are not being applied."
+      : "Experimental AI is off. Saved verdicts are not being applied.";
+    aiCard.before(notice);
+  }
+  notice.hidden = !off;
+  const reviewParts = byId("domainReviewCard")?.querySelectorAll(":scope > h2, :scope > .domain-review-toolbar, :scope > .domain-review-table-wrap") || [];
+  [aiCard, ...reviewParts].forEach(element => {
+    element.classList.add("exp-dimmable");
+    element.classList.toggle("exp-off", off);
+  });
+}
+
 function renderProt() {
   const nowSec = Math.floor(Date.now() / 1000);
   let isOff = backendDisconnected || prot.protection_enabled === false;
@@ -708,6 +737,7 @@ function renderProt() {
       label.style.color = aiOn ? "var(--c-ai)" : "var(--mut)";
     }
   }
+  renderExperimentalOffState();
 }
 
 function applyProtData(data, persistProtectionState = false) {
@@ -720,6 +750,7 @@ function applyProtData(data, persistProtectionState = false) {
     ? p.ai_enabled
     : (data.ai_enabled !== undefined ? data.ai_enabled : prot.ai_enabled);
   const until = p.disabled_until != null && p.disabled_until !== 0 ? Number(p.disabled_until) : null;
+  if (p.ai_enabled !== undefined || data.ai_enabled !== undefined) experimentalAiStateKnown = true;
   prot = {
     protection_enabled: Boolean(enabled),
     ai_enabled: Boolean(aiEnabled),
@@ -985,19 +1016,18 @@ function applyUnifiedTopNavigation() {
 
 const BASTION_THEMES = [
   ["dark", "Bastion Dark", "Dark", "Deep charcoal slate and cyan.", "#0b1220", "#111a2e", "#0e1628", "#dbe5f7", "#3dd6f5", "#2ee59d"],
+  ["black", "Pure Black", "OLED Dark", "True black surfaces with white controls.", "#000000", "#0c0c0c", "#000000", "#f5f5f5", "#f5f5f5", "#34d399"],
+  ["slate", "Slate Gray", "Dark", "Cool blue-gray with bright cyan.", "#252d3c", "#323c4f", "#1a202c", "#ffffff", "#33d1ff", "#2cf08c"],
+  ["ocean", "Ocean Teal", "Dark", "Deep teal with aqua accents.", "#003845", "#004d5f", "#002732", "#ffffff", "#00f5d4", "#3dfc8b"],
+  ["forest", "Forest Green", "Dark", "Rich green with lime accents.", "#04361a", "#074b25", "#022611", "#ffffff", "#a6ff00", "#2dfca0"],
+  ["purple", "Royal Purple", "Dark", "Deep purple with pink accents.", "#1f0060", "#2e0889", "#14003f", "#ffffff", "#f862ff", "#1ff5d0"],
+  ["espresso", "Espresso Brown", "Dark", "Warm brown with orange accents.", "#321703", "#48240a", "#210e00", "#ffffff", "#ff9500", "#3ef08a"],
   ["light", "Bastion Light", "Light", "Crisp daylight slate and teal.", "#e9eef6", "#ffffff", "#f4f7fc", "#17233c", "#0a8fb0", "#0e9f6e"],
-  ["nord", "Nordic Frost", "Dark", "Cool blue-gray surfaces.", "#242933", "#2e3440", "#292e39", "#eceff4", "#88c0d0", "#a3be8c"],
-  ["obsidian", "Midnight Obsidian", "OLED Dark", "Near-black surfaces with blue accents.", "#05070b", "#0b0f17", "#080b11", "#edf2ff", "#4c8dff", "#25e296"],
-  ["emerald", "Emerald Slate", "Dark", "Dark slate with emerald accents.", "#0a1411", "#101f1b", "#0d1915", "#e2f2ed", "#2ee59d", "#34eba4"],
   ["sand", "Warm Sand & Terracotta", "Warm Light", "Warm sand with terracotta accents.", "#f4efe6", "#fbf8f3", "#efe9de", "#2b2520", "#c85a32", "#1f8a5b"],
-  ["solarized", "Solarized Dusk", "Dark", "Solarized deep teal.", "#00212b", "#073642", "#002b36", "#fdf6e3", "#2aa198", "#859900"],
-  ["amber", "Graphite & Amber", "Dark", "Graphite with warm amber accents.", "#121316", "#1a1c21", "#15171b", "#f1f3f5", "#ffb02e", "#2ee59d"],
-  ["midnight", "Midnight Blue / Slate", "Dark", "Blue slate with calm blue accents.", "#09111e", "#101c30", "#0c1626", "#e3ecfa", "#60a5fa", "#34d399"],
-  ["forest", "Emerald Forest", "Dark", "Deep forest greens.", "#08120e", "#0e1e18", "#0b1713", "#e6f5ef", "#10b981", "#34d399"],
-  ["cyberpunk", "Cyberpunk Neon", "Neon Dark", "Neon magenta, cyan, and yellow accents.", "#0d091a", "#150f29", "#100b21", "#f3e8ff", "#f43f5e", "#00f5d4"],
-  ["sepia", "Warm Amber / Sepia", "Warm Light", "Warm paper tones with amber accents.", "#efe7d6", "#f9f4e8", "#e8dec8", "#33281d", "#b45309", "#15803d"],
-  ["crimson", "Crimson Carbon", "Dark", "Carbon surfaces with crimson accents.", "#110d0f", "#1a1316", "#140f12", "#f5e9ec", "#fb7185", "#34d399"],
-  ["arctic", "Arctic Mist", "Light", "Bright cool surfaces with blue accents.", "#edf3f8", "#ffffff", "#f5f9fc", "#102438", "#2563eb", "#059669"]
+  ["sage", "Sage", "Light", "Soft green-gray with deep green.", "#e7eee7", "#fbfdfb", "#dde8de", "#18291f", "#1f6b45", "#067a50"],
+  ["lavender", "Lavender", "Light", "Pale violet with purple accents.", "#eeebf8", "#fdfcff", "#e6e1f5", "#231c3d", "#6d3fd1", "#067a50"],
+  ["rose", "Rose", "Light", "Soft blush with berry accents.", "#f8eaee", "#fffbfc", "#f3dee4", "#3a1a26", "#a8246a", "#067a50"],
+  ["crisp", "Crisp White", "Light", "Pure white, black text, and strong borders.", "#ffffff", "#ffffff", "#f2f2f2", "#000000", "#0047c2", "#046c42"]
 ].map(([id, name, mode, desc, bgMain, bgCard, bgSidebar, textPrimary, accent, ok]) => ({id, name, mode, desc, bgMain, bgCard, bgSidebar, textPrimary, accent, ok}));
 
 function getActiveThemeId() {

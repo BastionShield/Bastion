@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/css/bastion.css">
 <script>
 (function(){
-  const validThemes = ['dark','light','nord','obsidian','emerald','sand','solarized','amber'];
+  const validThemes = ['dark','black','slate','ocean','forest','purple','espresso','light','sand','sage','lavender','rose','crisp'];
   const savedTheme = localStorage.getItem('bastion_theme') || localStorage.getItem('warden_theme');
   if (savedTheme && validThemes.includes(savedTheme)) {
     document.documentElement.dataset.theme = savedTheme;
@@ -97,6 +97,10 @@
   </div>
 <!-- OVERVIEW -->
 <section class="view on" id="v-overview">
+  <div id="feedSyncBanner" class="sec-warn-banner" role="status" hidden>
+    <div style="flex:1;min-width:0"><b>Blocklist feeds are not loaded.</b> <span id="feedSyncBannerText"></span></div>
+    <button type="button" class="btn sm pri" id="feedSyncBannerBtn" data-open-blocklists>Open Blocklists</button>
+  </div>
   <div id="anomalyAlertsSection" class="hidden" style="margin-bottom:16px;display:none" hidden>
     <div class="sec-title">
       <span>Live Intelligence Alerts</span>
@@ -789,7 +793,7 @@
   <p class="tab-description-header">Customize Bastion's visual theme and color palette. Your selected theme applies immediately across all dashboards, modals, and live telemetry charts and persists automatically in your browser.</p>
 
   <div class="sec-title">
-    <span>Theme &amp; Color Palette Gallery (8 Built-In Themes)</span>
+    <span>Theme &amp; Color Palette Gallery (13 Built-In Themes)</span>
     <span class="mono" style="font-weight:normal;color:var(--mut);font-size:12px">Instant Live Preview • Zero-Flash Persistence</span>
   </div>
   <div class="theme-swatch-grid" id="themeSwatchGrid" role="radiogroup" aria-label="Bastion Color Themes"></div>

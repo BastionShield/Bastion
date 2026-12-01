@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import asyncio
 import argparse
+import errno
 import logging
 import os
 import socket
@@ -50,6 +51,17 @@ def detect_local_ip():
         return "0.0.0.0"
 
 
+def port_in_use_message(port, error):
+    return (
+        f"Error: DNS port {port} is already in use, so Bastion cannot start ({error}).\n"
+        "Another DNS service (for example systemd-resolved or dnsmasq) or a second copy of Bastion may be using it.\n"
+        f"To find it on Linux, run:  sudo ss -lntup '( sport = :{port} )'\n"
+        "Decide which service should provide DNS before you stop or reconfigure one. See "
+        "docs/wiki/Installation-and-First-Run.md (port 53 conflicts).\n"
+        "For testing only, --port selects a different DNS port."
+    )
+
+
 def run_dashboard_thread(port=8080, host="0.0.0.0"):
     """Runs the Bastion web dashboard HTTP server in a background daemon thread."""
     server_address = (host, port)
@@ -80,6 +92,8 @@ class Bastion:
         self.guards = Guards(never_block_path=nb_path)
         self.cache = Cache(db_path=db_path)
         self.client_manager = ClientManager(db_path=db_path, shield_db_path=shield_db_path)
+        # Restore saved Allow/Block rules now, before any DNS listener can start.
+        self._load_saved_custom_rules(db_path)
         self.enterprise_manager = EnterpriseManager(shield_db_path=shield_db_path)
         self.siem_exporter = SIEMExporter(enterprise_manager=self.enterprise_manager)
         self.tunneling_detector = TunnelingDetector(
@@ -122,6 +136,20 @@ class Bastion:
 
         BastionDashboardHandler.bastion_app = self
         BastionDashboardHandler.warden_app = self
+
+    def _load_saved_custom_rules(self, db_path):
+        def resolve_group_id(raw_group_id):
+            with self.client_manager._lock:
+                return self.client_manager.resolve_group_id_locked(raw_group_id)
+
+        try:
+            count = self.guards.load_saved_rules(db_path, resolve_group_id=resolve_group_id)
+            logger.info("Loaded %d saved custom domain rules.", count)
+        except Exception:
+            # Keep DNS available, but make the reduced enforcement obvious.
+            logger.exception(
+                "Could not load saved custom rules; Block and group-scoped rules are NOT being enforced."
+            )
 
     def get_dns_listener_status(self):
         udp = self._dns_udp_transport
@@ -287,6 +315,11 @@ def main():
         asyncio.run(bastion.run())
     except PermissionError:
         print("Error: Binding to port 53 requires root/sudo privileges. Run with sudo.")
+        sys.exit(1)
+    except OSError as e:
+        if e.errno != errno.EADDRINUSE:
+            raise
+        print(port_in_use_message(args.port, e), file=sys.stderr)
         sys.exit(1)
     except KeyboardInterrupt:
         logger.info("Bastion stopped by user.")

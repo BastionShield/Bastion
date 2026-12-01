@@ -1,8 +1,10 @@
 import json
 import os
 import re
+import sqlite3
 import threading
 import logging
+from contextlib import closing
 from core.domain_utils import extract_domain_parts
 
 logger = logging.getLogger("BastionGuards")
@@ -286,7 +288,8 @@ class Guards:
                 return False, f"Invalid regular expression: {e}"
         return True, ptype
 
-    def _register_rule_memory(self, pattern, rule_action="allow", source="Saved Override", group_id=None, group_ids=None):
+    def _register_rule_memory(self, pattern, rule_action="allow", source="Saved Override", group_id=None, group_ids=None,
+                              rebuild_snapshot=True):
         p = (pattern or "").strip()
         if not p or p.startswith("#"):
             return
@@ -328,7 +331,8 @@ class Guards:
         else:
             self._compiled_regexes.pop(key, None)
 
-        self._rebuild_custom_rule_snapshot_locked()
+        if rebuild_snapshot:
+            self._rebuild_custom_rule_snapshot_locked()
 
     def _rebuild_custom_rule_snapshot_locked(self):
         """Compile action/group indexes and publish one query-safe snapshot."""
@@ -382,6 +386,66 @@ class Guards:
                                         self._register_rule_memory(raw, rule_action="allow", source="Saved Override", group_ids=[1])
                     except Exception as e:
                         logger.error(f"Failed to load {path}: {e}")
+
+    def load_saved_rules(self, db_path, resolve_group_id=None):
+        """
+        Load the dashboard's saved Allow/Block rules (`whitelist_entries`) into memory.
+
+        Must run before the DNS listeners start: `never_block.txt` holds only
+        global Allow rules, so Block and group-scoped rules exist only here.
+        Read-only with respect to both the database and `never_block.txt`.
+        `resolve_group_id` maps a stored group ID to an existing group ID or None.
+        Returns the number of rules loaded.
+        """
+        if not os.path.exists(db_path):
+            return 0
+        with closing(sqlite3.connect(db_path, timeout=30.0)) as conn:
+            conn.row_factory = sqlite3.Row
+            if not conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='whitelist_entries'"
+            ).fetchone():
+                return 0
+            rows = [dict(r) for r in conn.execute("SELECT * FROM whitelist_entries").fetchall()]
+
+        # Older schemas may lack columns or hold one row per (pattern, group).
+        saved = {}
+        for row in rows:
+            pattern = str(row.get("pattern") or "").strip()
+            if not pattern or pattern.startswith("#"):
+                continue
+            gids = normalize_group_ids(group_ids=row.get("group_ids"), group_id=row.get("group_id"))
+            if pattern in saved:
+                saved[pattern]["group_ids"].update(gids)
+            else:
+                saved[pattern] = {
+                    "rule_action": row.get("rule_action") or "allow",
+                    "source": row.get("source") or "Saved Override",
+                    "group_ids": set(gids),
+                }
+
+        loaded = 0
+        with self._lock:
+            try:
+                for pattern, rule in saved.items():
+                    ok, info = self.validate_pattern(pattern)
+                    if not ok:
+                        logger.warning("Skipping invalid saved rule '%s': %s", pattern, info)
+                        continue
+                    gids = rule["group_ids"]
+                    if resolve_group_id is not None:
+                        # Same fallback as the dashboard: no surviving group means 'All'.
+                        gids = {g for g in map(resolve_group_id, gids) if g is not None}
+                    self._register_rule_memory(
+                        pattern,
+                        rule_action=rule["rule_action"],
+                        source=rule["source"],
+                        group_ids=sorted(gids) or [1],
+                        rebuild_snapshot=False,
+                    )
+                    loaded += 1
+            finally:
+                self._rebuild_custom_rule_snapshot_locked()
+        return loaded
 
     def _persist_to_disk(self):
         try:
@@ -505,22 +569,31 @@ class Guards:
                     best = (order, meta, gid)
         return best
 
-    def match_custom_allow_only(self, domain, active_group_ids=None, group_names_by_id=None):
-        raw_dom = (domain or "").lower().strip().rstrip(".")
-        if not raw_dom:
-            return True, "Hardcoded Safety Guard"
-
-        clean_dom = raw_dom.lstrip("*.")
+    def is_builtin_protected(self, domain):
+        """True for the root name and for names under a built-in `hard_whitelists` entry."""
+        clean_dom = (domain or "").lower().strip().rstrip(".").lstrip("*.")
+        if not clean_dom:
+            return True
         # A registered-domain extraction is unnecessary here: every hard
         # whitelist entry is already handled by the exact/suffix checks below.
         if clean_dom in self.hard_whitelists:
-            return True, "Hardcoded Safety Guard"
+            return True
         dot_idx = clean_dom.find(".")
         while dot_idx != -1:
             if clean_dom[dot_idx + 1:] in self.hard_whitelists:
-                return True, "Hardcoded Safety Guard"
+                return True
             dot_idx = clean_dom.find(".", dot_idx + 1)
+        return False
 
+    def match_custom_allow_only(self, domain, active_group_ids=None, group_names_by_id=None, include_builtin=True):
+        if include_builtin and self.is_builtin_protected(domain):
+            return True, "Hardcoded Safety Guard"
+
+        raw_dom = (domain or "").lower().strip().rstrip(".")
+        if not raw_dom:
+            return False, None
+
+        clean_dom = raw_dom.lstrip("*.")
         gids = {int(x) for x in active_group_ids} if active_group_ids else {1}
         specific_gids = gids - {1}
         gmap = group_names_by_id or {}

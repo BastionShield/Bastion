@@ -262,14 +262,20 @@ class Resolver:
     def cleanup_expired_bypasses(self):
         return self.policy_engine.cleanup_expired_bypasses()
 
+    def _run_policy_maintenance(self):
+        """Expires overrides, applies schedules, and expires the Emergency DNS Lock."""
+        self.policy_engine.cleanup_expired_bypasses()
+        self.policy_engine.evaluate_policy_schedules()
+        self.policy_engine.expire_emergency_lock_if_needed()
+
     async def bypass_expiry_loop(self, interval=15.0):
         logger.info("Bastion policy timer and schedule worker started.")
         while True:
             await asyncio.sleep(interval)
             try:
-                self.policy_engine.cleanup_expired_bypasses()
-                self.policy_engine.evaluate_policy_schedules()
-                self.policy_engine.expire_emergency_lock_if_needed()
+                # These calls use SQLite and can wait on a busy database, so they
+                # run in a worker thread to keep DNS queries flowing.
+                await asyncio.to_thread(self._run_policy_maintenance)
             except Exception as e:
                 logger.debug("Error in override expiry worker: %s", e)
 
@@ -516,22 +522,8 @@ class Resolver:
             "presets_catalog": list(UPSTREAM_PRESETS.values()),
         }
 
-    def _compile_runtime_dns_settings_locked(self):
-        cfg = self.dns_settings
-
-        bind_mode = self.policy_engine.update_perimeter_networks(
-            cfg.get("bind_mode"),
-            cfg.get("custom_subnet_cidrs"),
-        )
-        cfg["bind_mode"] = bind_mode
-
-        boot_ips = []
-        for part in str(cfg.get("bootstrap_dns") or "1.1.1.1, 9.9.9.9").replace("\n", ",").split(","):
-            t = parse_upstream_target(part.strip(), listen_port=self.listen_port, server_ip=self.server_ip)
-            if t and t["proto"] == "udp" and t["host"] not in boot_ips:
-                boot_ips.append(t["host"])
-        self._bootstrap_ips = boot_ips or ["1.1.1.1", "9.9.9.9"]
-
+    def _build_candidate_targets(self, cfg):
+        """Return (targets, transport) for the upstreams in cfg, before any geofence filtering."""
         proto_mode = str(cfg.get("upstream_protocol") or "udp").strip().lower()
         if proto_mode not in ("udp", "dot", "doh"):
             proto_mode = "udp"
@@ -616,6 +608,70 @@ class Resolver:
                     seen_labels.add(t["label"])
                     candidate_targets.append(t)
 
+        return candidate_targets, proto_mode
+
+    def _geofence_rejection(self, cfg):
+        """
+        Return why cfg must not be saved, or None. With the geofence on, settings that
+        leave no allowed upstream would stop DNS forwarding. The United States is
+        exempt because it has a built-in fallback resolver.
+        """
+        if not cfg.get("geo_lock_enabled"):
+            return None
+        allowed_cc = str(cfg.get("allowed_country_code") or "US").strip().upper()
+        if len(allowed_cc) != 2 or allowed_cc == "US":
+            return None
+        strict = bool(cfg.get("geo_strict_mode", True))
+        targets, _ = self._build_candidate_targets(dict(cfg))
+
+        def evaluate():
+            return [
+                self.policy_engine.evaluate_target_geo(
+                    t, geo_lock_enabled=True, allowed_cc=allowed_cc, strict_mode=strict
+                )
+                for t in targets
+            ]
+
+        results = evaluate()
+        if any(r["allowed"] for r in results):
+            return None
+
+        # A new custom upstream may not have been located yet, so look it up before rejecting.
+        found = []
+        for host in {r["host"] for r in results if r["country_code"] == "UNKNOWN"}:
+            entry = self.policy_engine.verify_single_upstream_geo_sync(host, allow_network=True)
+            if entry and entry.get("country_code") not in (None, "", "UNKNOWN"):
+                found.append(entry)
+        if found:
+            self.policy_engine.persist_geo_cache_entries_to_shield_db(found)
+            if any(r["allowed"] for r in evaluate()):
+                return None
+
+        name = COUNTRY_NAME_BY_CODE.get(allowed_cc, allowed_cc)
+        return (
+            f"Settings not saved: no upstream is allowed by the geofence for {name} ({allowed_cc}), "
+            "so DNS forwarding would stop. Add an upstream verified in that country, "
+            "choose another country, or turn off the geofence."
+        )
+
+    def _compile_runtime_dns_settings_locked(self):
+        cfg = self.dns_settings
+
+        bind_mode = self.policy_engine.update_perimeter_networks(
+            cfg.get("bind_mode"),
+            cfg.get("custom_subnet_cidrs"),
+        )
+        cfg["bind_mode"] = bind_mode
+
+        boot_ips = []
+        for part in str(cfg.get("bootstrap_dns") or "1.1.1.1, 9.9.9.9").replace("\n", ",").split(","):
+            t = parse_upstream_target(part.strip(), listen_port=self.listen_port, server_ip=self.server_ip)
+            if t and t["proto"] == "udp" and t["host"] not in boot_ips:
+                boot_ips.append(t["host"])
+        self._bootstrap_ips = boot_ips or ["1.1.1.1", "9.9.9.9"]
+
+        candidate_targets, proto_mode = self._build_candidate_targets(cfg)
+
         geo_lock_en = bool(cfg.get("geo_lock_enabled", False))
         allowed_cc = str(cfg.get("allowed_country_code") or "US").strip().upper()
         if len(allowed_cc) != 2:
@@ -669,6 +725,11 @@ class Resolver:
 
         self._upstream_targets = approved_targets if (geo_lock_en or approved_targets) else candidate_targets
         self._upstream_servers = [t["label"] for t in self._upstream_targets]
+        if geo_lock_en and not self._upstream_targets:
+            logger.warning(
+                "The upstream geofence (%s) allows no configured upstream. Queries that need one will get SERVFAIL.",
+                allowed_cc,
+            )
 
         cond_en = bool(cfg.get("conditional_enabled", False))
         router_raw = str(cfg.get("conditional_router_ip") or "").strip()
@@ -893,6 +954,15 @@ class Resolver:
 
             if "rate_limit_qps" in payload and payload["rate_limit_qps"] is not None:
                 nxt["rate_limit_qps"] = max(0, min(10000, int(float(payload["rate_limit_qps"]))))
+
+            geofence_keys = (
+                "geo_lock_enabled", "allowed_country_code", "geo_strict_mode",
+                "upstream_protocol", "upstream_presets", "custom_upstreams", "custom_doh_url",
+            )
+            if any(nxt.get(key) != self.dns_settings.get(key) for key in geofence_keys):
+                rejection = self._geofence_rejection(nxt)
+                if rejection:
+                    return False, rejection
 
             cache_keys = (
                 "upstream_protocol", "upstream_presets", "custom_upstreams",

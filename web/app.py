@@ -640,13 +640,14 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
 
     @staticmethod
     def _is_scoped_readonly(user):
-        # Read-only accounts with an assigned IP are limited to that address.
-        # Without an IP assignment, they can view network-wide data while the
-        # authorization layer still keeps them read-only.
+        # Any device assignment restricts a read-only account. Only IP entries grant
+        # access, so an assignment with no usable IP (for example a MAC address
+        # saved by an earlier build) shows no device data. Without any assignment,
+        # the account can view network-wide data and remains read-only.
         return bool(
             user
             and str(user.get("role") or "").lower() != "admin"
-            and BastionDashboardHandler._assigned_ip_set(user)
+            and any(str(raw or "").strip() for raw in user.get("assigned_devices") or [])
         )
 
     @staticmethod
@@ -670,25 +671,13 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         if not cls._is_scoped_readonly(user):
             return scoped
 
-        assigned = {str(x or "").strip().lower() for x in user.get("assigned_devices") or []}
         assigned_ips = cls._assigned_ip_set(user)
-        assigned_device_ids = assigned - assigned_ips - {f"ip:{ip}" for ip in assigned_ips}
-        mac = str(record.get("mac_address") or "").strip().lower()
-        label_keys = {
-            str(record.get(key) or "").strip().lower()
-            for key in ("display_name", "auto_hostname", "custom_name", "canonical_key")
-        }
-        if (mac and mac in assigned_device_ids) or (label_keys - {""}) & assigned_device_ids:
-            visible_ips = [normalize_ip(ip) for ip in (record.get("ips") or []) if normalize_ip(ip)]
-            if not visible_ips and record.get("last_ip"):
-                visible_ips = [normalize_ip(record.get("last_ip"))]
-        else:
-            all_ips = [normalize_ip(ip) for ip in (record.get("ips") or []) if normalize_ip(ip)]
-            if record.get("last_ip"):
-                last_ip = normalize_ip(record.get("last_ip"))
-                if last_ip and last_ip not in all_ips:
-                    all_ips.append(last_ip)
-            visible_ips = [ip for ip in all_ips if ip in assigned_ips]
+        all_ips = [normalize_ip(ip) for ip in (record.get("ips") or []) if normalize_ip(ip)]
+        if record.get("last_ip"):
+            last_ip = normalize_ip(record.get("last_ip"))
+            if last_ip and last_ip not in all_ips:
+                all_ips.append(last_ip)
+        visible_ips = [ip for ip in all_ips if ip in assigned_ips]
 
         if not visible_ips:
             return None
@@ -708,6 +697,16 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             if ip and scoped_record and ip in scoped_record.get("ips", []):
                 scoped_map[ip] = scoped_record
         return scoped_map
+
+    @staticmethod
+    def _apply_scoped_live_rates(latest, action_history, client_history):
+        """Replaces network-wide live rates with rates for the account's own addresses."""
+        actions = action_history[-1] if action_history else {}
+        blocked = int(actions.get("block_ai") or 0) + int(actions.get("block_static") or 0)
+        latest["action_qps"] = actions
+        latest["client_qps"] = client_history[-1].get("clients", {}) if client_history else {}
+        latest["qps"] = blocked + int(actions.get("allow") or 0)
+        latest["blocked_qps"] = blocked
 
     @staticmethod
     def _scoped_chart_histories(engine, allowed_ips, ip_map):
@@ -847,13 +846,37 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             return False
         return address.is_private or address.is_loopback or address.is_link_local
 
+    def _same_origin_rejection_message(self):
+        """Explains a rejected request. It never changes whether a request is accepted."""
+        generic = "Same-origin request required"
+        if (self.headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
+            return generic
+        authority = self._parse_http_authority(self.headers.get("Host") or "")
+        if not authority or self._is_allowed_dashboard_host(*authority):
+            return generic
+        host = authority[0][:128]
+        if ":" in host:
+            host = f"[{host}]"
+        if os.environ.get("BASTION_ALLOWED_HOSTS") is None:
+            return (
+                f"Bastion does not accept sign-in or changes through the dashboard host '{host}'. "
+                "Open the dashboard using this machine's private LAN IP address, or set BASTION_ALLOWED_HOSTS "
+                f"to every host name and IP address you use (including '{host}') and restart Bastion. "
+                "Setting it replaces the built-in defaults."
+            )
+        return (
+            f"The dashboard host '{host}' is not allowed by BASTION_ALLOWED_HOSTS. "
+            "Add it to that setting and restart Bastion. The setting replaces the built-in defaults, "
+            "so only the hosts listed there are accepted."
+        )
+
     def _require_auth(self, path, method):
         am = self._get_auth_manager()
         if method == "GET" and path == "/api/auth/session":
             return True, self._current_user()
         if method == "POST" and path in ("/api/auth/login", "/api/auth/bootstrap"):
             if not self._is_same_origin_unsafe_request():
-                self._send_json({"status": "forbidden", "message": "Same-origin request required"}, 403)
+                self._send_json({"status": "forbidden", "message": self._same_origin_rejection_message()}, 403)
                 return False, None
             return True, self._current_user()
         if method == "GET" and path in ("/", "/index.html"):
@@ -871,7 +894,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             return False, None
 
         if method in ("POST", "PUT", "PATCH", "DELETE") and not self._is_same_origin_unsafe_request():
-            self._send_json({"status": "forbidden", "message": "Same-origin request required"}, 403)
+            self._send_json({"status": "forbidden", "message": self._same_origin_rejection_message()}, 403)
             return False, user
 
         if user.get("must_change_password") and path not in ("/api/auth/profile", "/api/auth/logout", "/api/auth/session"):
@@ -2152,7 +2175,9 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         where_sql = " AND ".join(clauses) if clauses else "1=1"
         try:
             requested_limit = str(qs.get("limit", ["500"])[0]).strip().lower()
-            limit = None if requested_limit in ("all", "0") else max(1, min(2000, int(requested_limit)))
+            # "all" and 0 mean the largest page, not an unbounded response. Callers
+            # follow next_cursor to read the rest.
+            limit = 2000 if requested_limit in ("all", "0") else max(1, min(2000, int(requested_limit)))
             cursor = max(0, int(qs.get("cursor", ["0"])[0]))
         except (TypeError, ValueError):
             return self._send_json({"status": "error", "message": "Invalid paging values"}, 400)
@@ -2164,8 +2189,6 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     f"SELECT COUNT(*) FROM query_history q WHERE {where_sql}",
                     tuple(params),
                 ).fetchone()[0])
-                if limit is None:
-                    limit = max(1, total)
                 page_clauses = list(clauses)
                 page_params = list(params)
                 if cursor:
@@ -2606,9 +2629,9 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             scoped_actions, scoped_clients = scoped_chart_data
             vitals_snap["query_actions_history"] = scoped_actions
             vitals_snap["client_activity_history"] = scoped_clients
-            latest_telemetry = vitals_snap.setdefault("latest", {})
-            latest_telemetry["action_qps"] = scoped_actions[-1] if scoped_actions else {}
-            latest_telemetry["client_qps"] = scoped_clients[-1].get("clients", {}) if scoped_clients else {}
+            self._apply_scoped_live_rates(
+                vitals_snap.setdefault("latest", {}), scoped_actions, scoped_clients
+            )
             vitals_snap["anomalies"] = []
         sec_status = app.resolver.get_security_status() if (app and hasattr(app, "resolver")) else {}
         if scoped_user:
@@ -2686,15 +2709,18 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         ))
         bucket_count = int((window_end - window_start) / 600)
         user = self._current_user()
-        assigned_ips = self._assigned_ip_set(user) if self._is_scoped_readonly(user) else set()
         params = [window_start, window_start, window_end]
         ip_clause = ""
-        if assigned_ips:
+        if self._is_scoped_readonly(user):
+            assigned_ips = self._assigned_ip_set(user)
             query_ips = set(assigned_ips)
             query_ips.update(f"::ffff:{ip}" for ip in assigned_ips if "." in ip)
-            placeholders = ",".join("?" for _ in query_ips)
-            ip_clause = f" AND LOWER(client_ip) IN ({placeholders})"
-            params.extend(sorted(query_ips))
+            if query_ips:
+                placeholders = ",".join("?" for _ in query_ips)
+                ip_clause = f" AND LOWER(client_ip) IN ({placeholders})"
+                params.extend(sorted(query_ips))
+            else:
+                ip_clause = " AND 0"
 
         rows = []
         try:
@@ -2811,9 +2837,9 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             action_history, client_history = self._scoped_chart_histories(app.resolver, allowed_ips, ip_map) if app and hasattr(app, "resolver") else ([], [])
             vitals_snap["query_actions_history"] = action_history
             vitals_snap["client_activity_history"] = client_history
-            latest = vitals_snap.setdefault("latest", {})
-            latest["action_qps"] = action_history[-1] if action_history else {}
-            latest["client_qps"] = client_history[-1].get("clients", {}) if client_history else {}
+            self._apply_scoped_live_rates(
+                vitals_snap.setdefault("latest", {}), action_history, client_history
+            )
             vitals_snap["anomalies"] = []
         self._send_json({
             "server_time": time.time(),
@@ -3163,6 +3189,13 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
         dom = (d.get("domain") or "").strip().lower().rstrip(".")
         cat = (d.get("category") or "").strip().lower()
         src = (d.get("source") or "Allowed via Experimental AI").strip()
+        if a == "allow" and dom:
+            # This saves the rule on its own connection and disables the matching AI
+            # verdict. SQLite allows one writer, so it must not run inside another
+            # write transaction: it would wait on that transaction until it timed out.
+            ok, result = self._set_custom_rule_entry(dom, rule_action="allow", source=src, group_ids=[1])
+            if not ok:
+                return self._send_json({"status": "error", "message": str(result)}, 400)
         with closing(self._get_conn()) as conn:
             with conn:
                 self._ensure_state_tables(conn)
@@ -3183,9 +3216,6 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                             "VALUES (?, ?, 100, 'Manual block', strftime('%s','now'), 1)",
                             (dom, block_cat)
                         )
-                elif a == "allow" and dom:
-                    conn.execute("UPDATE verdicts SET enabled = 0 WHERE domain = ?", (dom,))
-                    self._set_custom_rule_entry(dom, rule_action="allow", source=src, group_ids=[1])
                 elif a == "delete" and dom:
                     conn.execute("DELETE FROM verdicts WHERE domain = ?", (dom,))
                 elif a in ("purge_verdicts", "flush_verdicts"):

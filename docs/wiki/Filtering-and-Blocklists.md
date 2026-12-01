@@ -2,7 +2,7 @@
 
 ## Shield feeds
 
-Open **Blocklists** from the sidebar. The page includes curated feeds grouped by category and supports adding a custom URL. Paste one URL per line or separate URLs with commas; each URL becomes a separate staged feed. Blank labels are derived from the URL. Supported input formats include:
+Open **Settings → Filtering Policies → Blocklists**. The page includes curated feeds grouped by category and supports adding a custom URL. Paste one URL per line or separate URLs with commas; each URL becomes a separate staged feed. Blank labels are derived from the URL. Supported input formats include:
 
 - Adblock/AdGuard DNS domain rules such as `||example.com^` (unsupported modifiers are skipped).
 - Hosts lines such as `0.0.0.0 example.com` and `127.0.0.1 example.com`.
@@ -32,7 +32,7 @@ The **Automatic blocklist updates** control has an on/off switch and a **Check e
 
 ## Custom domain rules
 
-Open **Allow / Deny**. In **Add Domain Override**, choose one or more target groups, enter a pattern, then select **Add Allow** or **Add Block**. The page supports:
+Open **Settings → Filtering Policies → Allow / Deny**. In **Add Domain Override**, choose one or more target groups, enter a pattern, then select **Add Allow** or **Add Block**. The page supports:
 
 - **Exact**: `example.com` matches that domain.
 - **Wildcard**: `*.example.com` matches the intended domain suffix pattern.

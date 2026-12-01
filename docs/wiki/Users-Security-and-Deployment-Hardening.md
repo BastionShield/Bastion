@@ -4,9 +4,9 @@
 
 The first account created on an empty data directory is an administrator. An administrator can add accounts under **Settings → Users & Access**. Supported roles are **Admin** and **User** (read-only). Usernames must be at least two characters and passwords at least six; choose long unique passwords.
 
-Admins manage settings, policy, other accounts, and all client data. Read-only users can use the dashboard and change their own appearance/profile; they cannot change DNS policy or other users. Admins may scope a read-only account to assigned devices. With no device assignment, the user can view all clients; with assignments, client views are restricted to those devices. Assigned-device scope is not a network access control list.
+Admins manage settings, policy, other accounts, and all client data. Read-only users can use the dashboard and change their own appearance; they cannot change DNS policy or other users. Admins may scope a read-only account to assigned devices. With no device assignment, the user can view all clients; with assignments, client views are restricted to those devices. Assignments must be IPv4 or IPv6 addresses; MAC addresses and device names are not supported yet. An account whose saved assignment has no IP address (for example, a MAC address saved by an earlier build) sees no device data, and non-IP entries must be removed before its device list can be saved again. Because the scope follows the address, use DHCP reservations, and list every address a device uses (including IPv6, which may change over time). Otherwise the account can lose sight of its device or see whichever device receives the address next. Assigned-device scope is not a network access control list.
 
-Users change their own password from **Settings → Users & Access → User Profile & Session** and must provide the current password. An administrator can set another user's temporary password and require it to be changed at next login. If all admins are locked out, use `tools/reset_password.py` locally while Bastion is stopped; see [Operations, Backup, and Troubleshooting](Operations-Backup-and-Troubleshooting.md).
+Administrators change their own password from **Settings → Users & Access → User Profile & Session** and must provide the current password. Regular (**User**) accounts don't currently have a menu page for changing their password. To change one, an administrator selects **Reset password** under **Role-Based User Accounts** and sets a temporary password, which the user must replace at their next login. Administrators can reset other administrators' passwords the same way. If all admins are locked out, use `tools/reset_password.py` locally while Bastion is stopped; see [Operations, Backup, and Troubleshooting](Operations-Backup-and-Troubleshooting.md).
 
 Login throttling is in-memory: repeated failures are limited per source address and username identity. It resets when the process restarts. It is not a substitute for restricting dashboard reachability.
 
@@ -14,7 +14,7 @@ Login throttling is in-memory: repeated failures are limited per source address 
 
 The code binds both DNS listeners and the HTTP dashboard to wildcard addresses. The default dashboard is plain HTTP on `8080`; do not forward it directly from the internet. Limit inbound DNS port 53 to the client networks you intend to serve, and limit dashboard port 8080 to trusted administrator networks or the reverse proxy host.
 
-The DNS **LAN Only** setting controls the resolver's source-IP perimeter gate; it does not change the socket's bind address. Inspect **Home → DNS listener status** and **Settings → DNS Settings** after installation. Apply host firewall rules for both IPv4 and IPv6.
+The DNS **LAN Only** setting controls the resolver's source-IP perimeter gate; it does not change the socket's bind address. After installation, check the **Dashboard → System Health** card (**Enforcement Assurance → DNS listeners**) and **Settings → DNS & Network**. Apply host firewall rules for both IPv4 and IPv6.
 
 ## HTTPS reverse proxy example
 
@@ -42,4 +42,4 @@ A reverse proxy terminates dashboard HTTPS; it does not add TLS to DNS over UDP/
 
 Bastion evaluates DNS requests that reach its listener. It does not force device DNS settings, install router firewall/NAT rules, or see traffic in a VPN. Hard-coded secondary DNS servers, DoH/DoT, browser secure-DNS settings, VPNs, and apps using their own encrypted DNS can bypass DNS filtering. Router port-53 redirection can help with ordinary DNS but cannot capture encrypted DNS on other ports/protocols.
 
-The listener currently supports dual-stack sockets when the host allows them, with IPv4 fallback when IPv6 listener creation is unavailable. Check the runtime listener status and test both UDP and TCP from an IPv4 and IPv6 client if those paths matter to your network.
+The listener currently supports dual-stack sockets when the host allows them, with IPv4 fallback when IPv6 listener creation is unavailable. Check the **Dashboard → System Health** card (**Enforcement Assurance → DNS listeners**) and test both UDP and TCP from an IPv4 and IPv6 client if those paths matter to your network.

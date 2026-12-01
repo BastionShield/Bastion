@@ -100,6 +100,24 @@ On an empty data directory, the first page prompts you to create the initial adm
 
 After setup, verify the dashboard loads, sign in, and check the service logs and listener sockets. Then query the Bastion address directly from a client with `dig @<bastion-lan-address> example.com A` and `dig +tcp @<bastion-lan-address> example.com A`.
 
+## Load the blocklists (required for feed blocking)
+
+A new installation has no blocklist rules loaded, so **feed-based blocking does nothing until the first successful sync**. Automatic blocklist updates are off by default. The Bastion host needs working internet access to download feeds.
+
+1. Sign in as an administrator and open **Settings → Filtering Policies → Blocklists**.
+2. Check that the feeds you want are enabled. **OISD Big** is enabled by default; it is an ad and tracker list. Enable a malware and phishing feed too if you want that protection.
+3. Click **Sync Shield** and wait for the sync to finish. Review any errors or warnings in the sync console.
+4. Open **Dashboard**. The **Blocklist feeds are not loaded** warning should be gone.
+5. Confirm blocking from a client. `doubleclick.net` is an advertising domain:
+
+   ```sh
+   dig @<bastion-lan-address> doubleclick.net A
+   ```
+
+   With the default blocking mode, the answer is `0.0.0.0`. If you chose NXDOMAIN blocking mode, the status is `NXDOMAIN`. If you get a normal address instead, check **Dashboard → Live traffic** for that request and confirm that protection is on, the enabled feeds list the domain, and no allow rule or policy override applies to the client.
+
+If you want feeds refreshed later without manual syncs, turn on **Automatic blocklist updates** on the Blocklists page. See [Filtering and Blocklists](Filtering-and-Blocklists.md).
+
 ## CLI options actually implemented
 
 `python bastion.py --help` is authoritative. Current options are:

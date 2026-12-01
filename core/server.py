@@ -3,9 +3,15 @@ import ipaddress
 import logging
 import socket
 import struct
+import dns.flags
 import dns.message
 
 logger = logging.getLogger("BastionServer")
+
+# UDP reply size limits: 512 bytes without EDNS (RFC 1035). With EDNS, honor the
+# client's advertised size up to 1232 bytes to avoid IP fragmentation.
+UDP_CLASSIC_PAYLOAD = 512
+UDP_MAX_PAYLOAD = 1232
 
 
 def normalize_client_ip(raw_addr):
@@ -25,6 +31,33 @@ def normalize_client_ip(raw_addr):
         return str(ip_obj)
     except ValueError:
         return s.removeprefix("::ffff:")
+
+
+def fit_udp_response(response_wire, query_msg):
+    """
+    Returns `response_wire` unchanged when it fits the client's UDP limit. Otherwise
+    returns a reply with no records and the TC bit set, so the client retries over TCP.
+    """
+    if len(response_wire) <= UDP_CLASSIC_PAYLOAD:
+        return response_wire
+    if query_msg.edns >= 0:
+        limit = max(UDP_CLASSIC_PAYLOAD, min(query_msg.payload, UDP_MAX_PAYLOAD))
+        if len(response_wire) <= limit:
+            return response_wire
+
+    reply = dns.message.make_response(query_msg, pad=0)
+    reply.question = reply.question[:1]
+    # Keep the original header flags and response code, and mark the reply truncated.
+    flags, = struct.unpack("!H", response_wire[2:4])
+    reply.flags = flags | dns.flags.TC
+    if query_msg.edns >= 0:
+        reply.use_edns(
+            0,
+            ednsflags=query_msg.ednsflags & dns.flags.DO,
+            payload=UDP_MAX_PAYLOAD,
+            request_payload=query_msg.payload,
+        )
+    return reply.to_wire()
 
 
 class DNSProxyProtocol(asyncio.DatagramProtocol):
@@ -77,9 +110,9 @@ class DNSProxyProtocol(asyncio.DatagramProtocol):
                 data, query_msg, client_ip, is_tcp=False, perimeter_checked=True
             )
 
-            # 2. Send exact wire response back to client immediately
+            # 2. Send the wire response back immediately (truncated if too large for UDP)
             if response_wire and self.transport:
-                self.transport.sendto(response_wire, addr)
+                self.transport.sendto(fit_udp_response(response_wire, query_msg), addr)
 
             # 3. If uncategorized and AI Engine is active, queue for background Gemini AI evaluation
             if action == "allow" and category is None and self.resolver.is_ai_enabled():

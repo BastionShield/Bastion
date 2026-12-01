@@ -50,7 +50,7 @@ const LEGACY_DASHBOARD_KPI_ORDER = ["queries", "latency", "blocked", "top_blocke
 function configureQueryRowLimit() {
   const select = byId("rowLimit");
   if (!select) return;
-  const choices = [["500", "500 rows"], ["1000", "1000 rows"], ["1500", "1500 rows"], ["2000", "2000 rows"], ["all", "All rows"]];
+  const choices = [["500", "500 rows"], ["1000", "1000 rows"], ["1500", "1500 rows"], ["2000", "2000 rows"], ["all", "All, 2000 per page"]];
   const current = choices.some(([value]) => value === select.value) ? select.value : "500";
   select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
   select.value = current;
@@ -1361,9 +1361,6 @@ function draw24HourCanvas(canvas, minutes, series, buckets, chartKind = "clients
     g.textAlign="center";g.textBaseline="middle";g.fillText("No saved queries in this 24-hour window",w/2,top+ph/2);return;
   }
   const barWidth=Math.max(0.55,step*.9);
-  const glow = chartKind === "actions"
-    ? {outerAlpha:.25, outerBlur:14, innerAlpha:.38, innerBlur:7}
-    : {outerAlpha:.16, outerBlur:12, innerAlpha:.26, innerBlur:6};
   for(let i=0;i<count;i++){
     const x=x0+pw*(i+.5)/count;
     let y=bottom;
@@ -1371,11 +1368,6 @@ function draw24HourCanvas(canvas, minutes, series, buckets, chartKind = "clients
       const value=Number(buckets[i]?.[s.key]||0),barHeight=value/max*ph;
       if(barHeight<=0)continue;
       const barY=y-barHeight;
-      g.save();
-      g.fillStyle=s.col;g.shadowColor=s.col;g.globalAlpha=glow.outerAlpha;g.shadowBlur=glow.outerBlur;
-      g.fillRect(x-barWidth/2,barY,barWidth,barHeight);
-      g.globalAlpha=glow.innerAlpha;g.shadowBlur=glow.innerBlur;g.fillRect(x-barWidth/2,barY,barWidth,barHeight);
-      g.restore();
       g.fillStyle=s.col;g.fillRect(x-barWidth/2,barY,barWidth,barHeight);
       y=barY;
     }
@@ -1825,7 +1817,7 @@ function renderFloatingPeakPills(g, ch, H, X0, X1, top, bot, te, xs, Y, canvasWi
       g.globalAlpha = fadeProgress;
     }
 
-    // Small glowing peak vertex dot on the curve
+    // Small peak vertex dot on the curve
     g.beginPath();
     g.arc(item.peakX, item.peakY, 2.6, 0, Math.PI * 2);
     g.fillStyle = item.color;
@@ -1943,13 +1935,6 @@ function drawChart(ch) {
       g.lineJoin = "round";
       g.lineCap = "round";
       g.strokeStyle = color;
-      // Layer a soft, low-alpha halo under the crisp line for a restrained glow.
-      g.globalAlpha = 0.0972;
-      g.lineWidth = 10;
-      g.stroke();
-      g.globalAlpha = 0.162;
-      g.lineWidth = 5;
-      g.stroke();
       g.globalAlpha = 1;
       g.lineWidth = 2;
       g.stroke();
@@ -3662,8 +3647,10 @@ function renderRows(force) {
     }
     if (trafficHistoryQuery.loading) return;
     renderFilteredTrafficRows();
+    // The server returns at most 2000 rows per page. After "Load more", stop
+    // auto-refreshing so the extra pages are not replaced by the first one.
     const pageIsComplete = filters.limit === "all"
-      ? !trafficHistoryQuery.hasMore
+      ? !trafficHistoryQuery.hasMore || trafficHistoryQuery.rows.length > 2000
       : trafficHistoryQuery.rows.length > filters.limit;
     if (!pageIsComplete && (force || Date.now() - trafficHistoryQuery.lastFetch > 5000)) {
       loadFilteredTrafficHistory(false);
@@ -4565,6 +4552,31 @@ on(byId("clrConfirmBtn"), "click", async () => {
   btn.disabled = false;
 });
 
+/* ---- First-Sync Warning: shown while no blocklist feed rules are loaded ---- */
+function renderFeedSyncBanner(stats) {
+  const banner = byId("feedSyncBanner");
+  if (!banner) return;
+  const missing = stats?.total_rules === 0;
+  banner.hidden = !missing;
+  if (!missing) return;
+  const shield = stats.shield || stats.gravity || {};
+  const admin = isAdminUser();
+  let message;
+  if (shield.updating) {
+    message = "A sync is in progress. Feed blocking starts when it completes successfully.";
+  } else {
+    message = "Feed-based blocking is not active. Your own Allow / Deny block rules still apply. "
+      + (admin
+        ? "Open Blocklists, check that at least one feed is enabled, and click Sync Shield."
+        : "Ask an administrator to sync the blocklists.");
+    if (shield.last_error) message += " The last sync reported an error.";
+  }
+  const text = byId("feedSyncBannerText");
+  if (text && text.textContent !== message) text.textContent = message;
+  const button = byId("feedSyncBannerBtn");
+  if (button) button.hidden = !admin;
+}
+
 /* ---- Non-Overlapping 1-Second In-Memory Telemetry Polling ---- */
 async function poll() {
   if (inFlightPoll) return;
@@ -4575,6 +4587,7 @@ async function poll() {
     const s = await api("/api/stats");
     statsReceived = true;
     latestDashboardStats = s;
+    renderFeedSyncBanner(s);
     if (enforcementAssuranceModal && !enforcementAssuranceModal.hidden) renderEnforcementAssurance(s);
     const now = performance.now();
     const serverNowSec = Number(s.server_time || (Date.now() / 1000));

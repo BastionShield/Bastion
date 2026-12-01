@@ -2585,6 +2585,7 @@ function setupUnifiedSettingsView() {
     <div class="tw domain-review-table-wrap"><table id="domainReviewTable"></table></div>
     <div id="domainReviewEmpty" class="domain-review-empty" hidden>No moderate- or high-risk allowed domains are currently waiting for review.</div>`;
   panelMap.experimental.appendChild(reviewCard);
+  if (typeof renderExperimentalOffState === "function") renderExperimentalOffState();
   if (byId("defForwardingCard")) panelMap["event-forwarding"].appendChild(byId("defForwardingCard"));
   const tunnel = byId("defTunnelingCard");
   const status = document.createElement("section");

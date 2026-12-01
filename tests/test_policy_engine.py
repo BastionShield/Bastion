@@ -17,6 +17,7 @@ class PolicyPrecedenceTests(unittest.TestCase):
         self.engine.guards.match_custom_allow_only.return_value = (False, None)
         self.engine.guards.match_custom_block_only.return_value = (False, None)
         self.engine.guards.is_protected.return_value = False
+        self.engine.guards.is_builtin_protected.return_value = False
         self.engine.client_manager = None
         self.engine.tunneling_detector = None
         self.engine.subnet_policy_engine = None

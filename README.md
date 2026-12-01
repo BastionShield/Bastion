@@ -59,6 +59,10 @@ Bastion is a pre-release project (`0.1.0-alpha.1`); a stable public release has 
 
 The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 
+## Known issues
+
+- **Query history keeps growing.** It is not trimmed automatically, so `cache.db` grows and a large history makes restarts slower. **Clear Query History** on the Dashboard deletes all saved history. This cannot be undone, and the database file may not get smaller on disk. See [Known issues](docs/wiki/Operations-Backup-and-Troubleshooting.md#known-issues).
+
 ## Runtime and platform notes
 
 - The documented Python range is CPython 3.11–3.13, with dependencies listed in `requirements.lock`.
@@ -72,7 +76,7 @@ See [PACKAGING.md](PACKAGING.md) for dependency, SBOM, and vulnerability-audit d
 
 ## Password changes and recovery
 
-Users can change their own password from User Profile & Session after signing in; Bastion requires the current password for a normal self-service change. An administrator can reset another account from the Role-Based User Accounts table. The administrator sets a temporary password, which the user must replace at their next login. Resetting a password invalidates that account's existing sessions.
+Administrators can change their own password from **Settings → Users & Access → User Profile & Session**; Bastion requires the current password for a normal self-service change. Regular (**User**) accounts don't currently have a menu page for this. An administrator can reset another account from the Role-Based User Accounts table. The administrator sets a temporary password, which the user must replace at their next login. Resetting a password invalidates that account's existing sessions.
 
 If the only administrator is locked out, use the local recovery tool. Stop Bastion first, then run it as an account that can write the configured data directory:
 
@@ -152,9 +156,11 @@ sudo systemctl status bastion --no-pager
 
 By default, DNS listens on port 53 over UDP and TCP, and the dashboard listens on HTTP port 8080. Both listeners bind to all interfaces in the current implementation. Open `http://<bastion-lan-address>:8080` from a trusted local network. The first visit prompts you to create the initial administrator account. Use a unique password of at least six characters.
 
+**Then load the blocklists:** open **Settings → Filtering Policies → Blocklists** and click **Sync Shield**. A new installation does no feed-based blocking until this first sync succeeds, and automatic updates are off by default. See [Load the blocklists](docs/wiki/Installation-and-First-Run.md#load-the-blocklists-required-for-feed-blocking) for how to confirm that blocking works.
+
 Restrict dashboard access with the host firewall. For remote/public dashboard access, use a properly configured HTTPS reverse proxy and keep the direct HTTP port inaccessible to untrusted networks. See [DNS_SECURITY.md](DNS_SECURITY.md).
 
-If you access the dashboard through a DNS hostname or reverse proxy, configure `BASTION_ALLOWED_HOSTS` with the exact hostname(s). Only enable `BASTION_TRUST_PROXY=1` when the dashboard port is reachable exclusively through a trusted proxy that overwrites forwarded headers. See [DNS_SECURITY.md](DNS_SECURITY.md) for details.
+If you access the dashboard through a DNS hostname or reverse proxy, configure `BASTION_ALLOWED_HOSTS` with the exact hostname(s). This also applies to names such as `bastion.local` and to Tailscale (`100.64.0.0/10`) addresses. Setting it **replaces** the built-in defaults, so also list every IP address or other name you use to open the dashboard (put IPv6 addresses in brackets). Only enable `BASTION_TRUST_PROXY=1` when the dashboard port is reachable exclusively through a trusted proxy that overwrites forwarded headers. See [DNS_SECURITY.md](DNS_SECURITY.md) for details.
 
 Useful command-line options:
 
@@ -209,7 +215,7 @@ For restore, stop Bastion first and restore the whole data directory with its ow
 
 ## Security, privacy, and reporting
 
-Bastion stores DNS history and policy data locally, but it is not accurate to say that no information ever leaves the appliance. Upstream resolvers receive queries Bastion forwards; optional integrations and configured feeds/webhooks make additional outbound requests. The dashboard also requests Google-hosted favicons using displayed domain names. See the data-flow details in [DNS_SECURITY.md](DNS_SECURITY.md).
+Bastion stores DNS history and policy data locally, but it is not accurate to say that no information ever leaves the appliance. Upstream resolvers receive queries Bastion forwards; optional integrations and configured feeds/webhooks make additional outbound requests. The dashboard also requests Google-hosted favicons using displayed domain names, and Bastion automatically [checks GitHub for new releases](#version-and-update-notices); there is currently no setting to turn that check off. See the data-flow details in [DNS_SECURITY.md](DNS_SECURITY.md).
 
 Experimental AI is a separate, optional runtime feature and is off unless an administrator saves a Gemini API key and enables it. When enabled, Bastion sends batches of eligible domain names and the configured sensitivity value to Google Gemini for background classification; DNS replies do not wait for this work. Elevated-risk reviews may also look up the domain through RDAP and certificate-transparency services, then send registration and certificate evidence to Gemini for a second advisory review. These requests do not include client IPs, device names, local query counts, or DNS query timestamps. AI results are advisory and do not automatically change DNS policy. Google receives normal API connection and account metadata, and API charges may apply. See the Experimental AI help in Bastion for details.
 
