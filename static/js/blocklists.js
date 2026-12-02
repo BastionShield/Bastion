@@ -794,12 +794,22 @@ function bindBlocklistsEvents() {
     const copyBtn = e.target.closest("[data-bl-copy-url]");
     if (copyBtn) {
       const u = copyBtn.dataset.blCopyUrl || "";
+      let copied = false;
       try {
         await navigator.clipboard.writeText(u);
-        toast("Copied feed URL to clipboard");
+        copied = true;
       } catch (_) {
-        toast(u);
+        // Plain-HTTP dashboards have no navigator.clipboard, so copy through a hidden field.
+        const field = document.createElement("textarea");
+        field.value = u;
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+        document.body.appendChild(field);
+        field.select();
+        try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
+        field.remove();
       }
+      toast(copied ? "Copied feed URL to clipboard" : `Copy failed. Select the URL manually: ${u}`);
       return;
     }
 
