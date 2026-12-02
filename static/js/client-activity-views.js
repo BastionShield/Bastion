@@ -211,7 +211,7 @@
 
   /* ---- labels: same icon, blocked-service badges and click-to-inspect as the legend ---- */
   function describe(s) {
-    if (s.k === "other") return {label: /\d/.test(s.lab || "") ? s.lab : "other clients", dev: null, services: [], target: "", tip: ""};
+    if (s.k === "other") return {label: s.lab || "Others", dev: null, services: [], target: "", tip: OTHERS_HINT};
     const meta = canonicalClientsMap[s.k];
     const label = (meta && meta.display_name) || s.lab || s.k;
     const target = resolveClientActivityTarget(s);
@@ -222,6 +222,9 @@
   }
 
   function nameHtml(s, d) {
+    if (s.k === "other") {
+      return `<span class="cav-name cav-click cav-others" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" data-others-trigger title="${esc(OTHERS_HINT)}"><b class="cav-swatch" style="background:${esc(s.col)}"></b><span class="mono cav-name-text">${esc(d.label)}</span></span>`;
+    }
     const marker = d.dev
       ? `<span class="lg-device-icon" style="color:${esc(s.col)}" title="${esc(d.dev.label)}">${d.dev.svg}</span>`
       : `<b class="cav-swatch" style="background:${esc(s.col)}"></b>`;
@@ -665,20 +668,15 @@
 
   function setNote(text) { if (ui.note.textContent !== text) ui.note.textContent = text; }
 
-  // Shown only while some clients' traffic is combined. dashboard.js keeps the "other" entry even
-  // when it has gone quiet, so in Live its line must also have traffic in the visible minute.
+  // Shown while more than 8 clients are active and the busiest 7 are drawn by name.
   function updateGroupingNote(is24) {
     const series = is24 ? history24ClientSeries : chC.series;
-    let combined = series.some(s => s.k === "other");
-    if (combined && !is24) {
-      const oldest = performance.now() - POLL * 1.2 - WIN;
-      combined = chC.hist.some(p => p.t >= oldest && (p.v.other || 0) >= 0.05);
-    }
+    const combined = series.some(s => s.k === "other");
     const shown = series.filter(s => s.k !== "other").length;
     const noun = shown === 1 ? "client" : "clients";
     const text = !combined || !shown ? "" : is24
       ? `Top ${shown} ${noun} shown individually. The rest are combined in Other clients.`
-      : `${shown} ${noun} shown individually. The rest are combined in Other clients.`;
+      : `The ${shown} busiest active ${noun} are shown by name. Others combines the rest.`;
     if (ui.grouped.textContent !== text) ui.grouped.textContent = text;
     if (ui.grouped.hidden !== !text) ui.grouped.hidden = !text;
   }

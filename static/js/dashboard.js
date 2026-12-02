@@ -1399,6 +1399,8 @@ function clearClientScopedDashboardCache() {
   if (chC) {
     chC.hist = [];
     chC.series = [];
+    clientShownKeys = new Set();
+    clientOtherKeys = [];
     chC.hitTargets = [];
     chC.smax = 1;
   }
@@ -1426,9 +1428,11 @@ function push(ch, r, pointPerfTs = performance.now()) {
   const nowPerf = performance.now();
   const pv = ch.hist[ch.hist.length - 1];
   const v = {};
-  for (const s of ch.series) {
-    const x = Number(r[s.k] || 0);
-    v[s.k] = pv && pv.v[s.k] != null ? pv.v[s.k] + 0.3 * (x - pv.v[s.k]) : x;
+  const pushKeys = new Set(ch.series.map(s => s.k));
+  if (ch === chC) for (const k of Object.keys(r)) pushKeys.add(k);
+  for (const k of pushKeys) {
+    const x = Number(r[k] || 0);
+    v[k] = pv && pv.v[k] != null ? pv.v[k] + 0.3 * (x - pv.v[k]) : x;
   }
   if (pv && pointPerfTs <= pv.t + 80) {
     pv.v = v;
@@ -1448,44 +1452,103 @@ function calibrateChartScale(ch, minBase = 1) {
   ch.smax = Math.max(minBase, m * 1.2);
 }
 
-function ensureClientSeriesRegistered(ckey) {
-  if (!ckey || ckey === "other") return ckey;
-  const cMeta = canonicalClientsMap[ckey];
-  const dispLabel = (cMeta && cMeta.display_name) ? cMeta.display_name : ckey;
-  const cIps = (cMeta && Array.isArray(cMeta.ips)) ? cMeta.ips : [];
-  const existingSeries = chC.series.find(x => x.k === ckey);
-  if (existingSeries) {
-    existingSeries.lab = dispLabel;
-    existingSeries.ips = cIps;
-    return ckey;
-  }
-  if (chC.series.filter(x => x.k !== "other").length < 8) {
-    const usedCols = new Set(chC.series.map(x => x.col));
-    const nextCol = CPAL.find(c => !usedCols.has(c)) || CPAL[chC.series.length % CPAL.length];
-    chC.series.push({k: ckey, col: nextCol, lab: dispLabel, ips: cIps});
-    return ckey;
-  }
-  if (!chC.series.some(x => x.k === "other")) {
-    chC.series.push({k: "other", col: "#7b8bab", lab: "other clients", ips: []});
-  }
-  return "other";
+/* ---- Top active clients: the busiest 7 are drawn by name (A-Z); the rest are combined as "Others" ---- */
+const CLIENT_SLOTS = 8, CLIENT_RANK_MS = 5000, OTHERS_COLOR = "#7b8bab";
+const clientColorByKey = new Map();
+let clientShownKeys = new Set(), clientOtherKeys = [], clientRankAt = 0;
+
+function clientBusyScore(k) {
+  const m = canonicalClientsMap[k];
+  if (m && typeof m.query_count === "number") return m.query_count;
+  let sum = 0;
+  for (const p of chC.hist) sum += Number(p.v[k] || 0);
+  return sum;
+}
+const clientSortLabel = k => String((canonicalClientsMap[k] && canonicalClientsMap[k].display_name) || k).toLowerCase();
+function byClientName(a, b) {
+  const x = clientSortLabel(a), y = clientSortLabel(b);
+  if (x !== y) return x < y ? -1 : 1;
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+function activeClientKeys(serverNowSec) {
+  return Object.keys(clientLastActiveSec).filter(k => k && (serverNowSec - clientLastActiveSec[k]) <= CLIENT_IDLE_TIMEOUT_SEC);
 }
 
-function hydrateDashboardChartsFromHistory(s, nowPerf, serverNowSec) {
-  for (const [ckey, lastSeen] of Object.entries(clientLastActiveSec)) {
-    if ((serverNowSec - lastSeen) <= CLIENT_IDLE_TIMEOUT_SEC) {
-      ensureClientSeriesRegistered(ckey);
+// 8 or fewer active clients: all of them, A-Z. More: the 7 busiest, A-Z, plus "Others" as the 8th row.
+// A client only changes places when another is clearly busier, and the ranking is refreshed every few seconds.
+function refreshClientSeries(keys, force = false) {
+  const keySet = new Set(keys);
+  const prev = clientShownKeys;
+  let shown;
+  if (keySet.size <= CLIENT_SLOTS) {
+    shown = new Set(keySet);
+  } else {
+    const keep = [...prev].filter(k => keySet.has(k));
+    if (!force && Date.now() - clientRankAt < CLIENT_RANK_MS && keep.length === CLIENT_SLOTS - 1) {
+      shown = new Set(keep);
+    } else {
+      const score = new Map([...keySet].map(k => [k, clientBusyScore(k)]));
+      const rank = (a, b) => (score.get(b) - score.get(a)) || byClientName(a, b);
+      const chosen = keep.sort(rank).slice(0, CLIENT_SLOTS - 1);
+      const rest = [...keySet].filter(k => !chosen.includes(k)).sort(rank);
+      while (chosen.length < CLIENT_SLOTS - 1 && rest.length) chosen.push(rest.shift());
+      for (const challenger of rest) {
+        const weakest = chosen.reduce((w, k) => rank(k, w) > 0 ? k : w, chosen[0]);
+        if (score.get(challenger) > score.get(weakest) * 1.25 + 3) chosen[chosen.indexOf(weakest)] = challenger;
+        else break;
+      }
+      clientRankAt = Date.now();
+      shown = new Set(chosen);
     }
   }
 
+  const used = new Set();
+  for (const k of shown) {
+    const c = clientColorByKey.get(k);
+    if (c && !used.has(c)) used.add(c); else clientColorByKey.delete(k);
+  }
+  for (const k of shown) {
+    if (clientColorByKey.has(k)) continue;
+    const c = CPAL.find(x => !used.has(x)) || CPAL[0];
+    clientColorByKey.set(k, c);
+    used.add(c);
+  }
+
+  const old = new Map(chC.series.map(s => [s.k, s]));
+  const series = [...shown].sort(byClientName).map(k => {
+    const m = canonicalClientsMap[k];
+    const s = old.get(k) || {k};
+    s.col = clientColorByKey.get(k);
+    s.lab = (m && m.display_name) ? m.display_name : k;
+    s.ips = (m && Array.isArray(m.ips)) ? m.ips : [];
+    return s;
+  });
+  clientOtherKeys = [...keySet].filter(k => !shown.has(k)).sort(byClientName);
+  if (clientOtherKeys.length) series.push({k: "other", col: OTHERS_COLOR, lab: `Others (${clientOtherKeys.length})`, ips: []});
+
+  const changed = shown.size !== prev.size || [...shown].some(k => !prev.has(k));
+  chC.series = series;
+  clientShownKeys = shown;
+  if (changed || force) {
+    for (const p of chC.hist) {
+      let sum = 0;
+      for (const [k, val] of Object.entries(p.v)) if (k !== "other" && !shown.has(k)) sum += Number(val || 0);
+      p.v.other = sum;
+    }
+  }
+}
+
+function hydrateDashboardChartsFromHistory(s, nowPerf, serverNowSec) {
   const clientHist = Array.isArray(s.client_activity_history) ? s.client_activity_history.slice(-60) : [];
+  const liveKeys = new Set(activeClientKeys(serverNowSec));
   for (const pt of clientHist) {
     const cmap = (pt && typeof pt.clients === "object" && pt.clients) ? pt.clients : {};
     for (const rawKey of Object.keys(cmap)) {
       const ckey = String(rawKey || "").trim().toLowerCase();
-      if (ckey) ensureClientSeriesRegistered(ckey);
+      if (ckey) liveKeys.add(ckey);
     }
   }
+  refreshClientSeries([...liveKeys], true);
 
   const actionsHist = Array.isArray(s.query_actions_history) ? s.query_actions_history.slice(-60) : [];
   if (actionsHist.length > 0) {
@@ -1510,12 +1573,14 @@ function hydrateDashboardChartsFromHistory(s, nowPerf, serverNowSec) {
       const perfT = nowPerf - ageMs;
       const cmap = (pt && typeof pt.clients === "object" && pt.clients) ? pt.clients : {};
       const rc = {};
+      let otherSum = 0;
       for (const [rawKey, qVal] of Object.entries(cmap)) {
         const ckey = String(rawKey || "").trim().toLowerCase();
         if (!ckey) continue;
-        const targetK = ensureClientSeriesRegistered(ckey);
-        rc[targetK] = (rc[targetK] || 0) + Number(qVal || 0);
+        rc[ckey] = (rc[ckey] || 0) + Number(qVal || 0);
       }
+      for (const [k, val] of Object.entries(rc)) if (!clientShownKeys.has(k)) otherSum += val;
+      if (clientOtherKeys.length) rc.other = otherSum;
       push(chC, rc, perfT);
     }
     calibrateChartScale(chC, 1);
@@ -2339,7 +2404,7 @@ function legend(ch, el) {
   for (const s of seriesToShow) {
     const isClientSeries = (ch === chC) && !s.v && s.k !== "other";
     const cMeta = isClientSeries ? canonicalClientsMap[s.k] : null;
-    const label = s.v ? s.lab : (s.k === "other" ? "other clients" : ((cMeta && cMeta.display_name) || s.lab || s.k));
+    const label = s.v ? s.lab : (s.k === "other" ? (s.lab || "Others") : ((cMeta && cMeta.display_name) || s.lab || s.k));
     const normLbl = String(label || "").trim().toLowerCase();
     if (seenLabels.has(normLbl)) continue;
     seenLabels.add(normLbl);
@@ -2380,12 +2445,147 @@ function legend(ch, el) {
         : "";
       return `<span class="lg-client-pill" ${inspectAttrs} title="${esc(tipStr)}">${markerHtml}<span class="mono lg-client-lbl">${esc(label)}</span>${renderBlockedServiceIcons(blockedServices)}</span>`;
     }
+    if (!s.v && s.k === "other") {
+      return `<span class="lg-client-pill lg-others" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" data-others-trigger title="${esc(OTHERS_HINT)}"><b style="background:${colorStr}"></b><span class="mono lg-client-lbl">${esc(label)}</span></span>`;
+    }
     const tip = baseTip ? ` title="${esc(baseTip)}"` : "";
     return `<span${tip}><b style="background:${colorStr}"></b><span class="${s.v ? "" : "mono"}">${esc(label)}</span></span>`;
   }).join("");
   if (actionLegend) ensureQueryActionStats(el);
   else ensureClientTopClientStat(el);
 }
+
+/* ---- "Others" popup: hover or focus on desktop, tap on touch ---- */
+const OTHERS_HINT = "Others combines the active clients that are not among the 7 busiest. Hover, tap or press Enter to see who they are.";
+let othersPop = null, othersAnchor = null, othersPinned = false, othersHideTimer = 0, othersHtml = "";
+
+function othersPopupHtml() {
+  const n = clientOtherKeys.length;
+  const items = clientOtherKeys.map(k => {
+    const m = canonicalClientsMap[k] || null;
+    const target = resolveClientActivityTarget(k);
+    const label = (m && m.display_name) || k;
+    const dev = (m && (m.selected_device_type || m.device_type))
+      ? getDeviceTypeIcon(m.selected_device_type || m.device_type, m.device_type_label || m.device_label || "")
+      : clientDeviceTypeMeta(target);
+    const icon = dev ? `<span class="lg-device-icon others-pop-icon" title="${esc(dev.label)}">${dev.svg}</span>` : `<b class="others-pop-dot"></b>`;
+    return `<li>${icon}<span class="mono others-pop-name" title="${esc(label)}">${esc(label)}</span>${renderBlockedServiceIcons(getActiveBlockedServiceIds(target, m))}</li>`;
+  }).join("");
+  return `<div class="others-pop-head">${n} more active client${n === 1 ? "" : "s"}, combined as Others. Icons show blocked services.</div><ul class="others-pop-list" tabindex="0">${items}</ul>`;
+}
+
+function positionOthersPopup() {
+  if (!othersPop || othersPop.hidden || !othersAnchor || !othersAnchor.isConnected) return;
+  const card = othersPop.parentNode;
+  const cr = card.getBoundingClientRect(), ar = othersAnchor.getBoundingClientRect();
+  othersPop.style.maxHeight = `${Math.max(110, Math.min(260, cr.height - 12))}px`;
+  const w = othersPop.offsetWidth, h = othersPop.offsetHeight;
+  const left = Math.max(6, Math.min(ar.left - cr.left, cr.width - w - 6));
+  let top = ar.bottom - cr.top + 4;
+  if (top + h > cr.height - 6) top = ar.top - cr.top - h - 4;
+  top = Math.max(6, Math.min(top, cr.height - h - 6));
+  othersPop.style.left = `${left}px`;
+  othersPop.style.top = `${top}px`;
+}
+
+function showOthersPopup(anchor, pinned) {
+  const card = anchor.closest(".card");
+  if (!card || !clientOtherKeys.length) return;
+  clearTimeout(othersHideTimer);
+  if (!othersPop) {
+    othersPop = document.createElement("div");
+    othersPop.className = "others-pop";
+    othersPop.setAttribute("role", "dialog");
+    othersPop.setAttribute("aria-label", "Clients combined as Others");
+    othersPop.hidden = true;
+    othersPop.addEventListener("mouseenter", () => clearTimeout(othersHideTimer));
+    othersPop.addEventListener("mouseleave", () => scheduleOthersHide());
+  }
+  if (othersPop.parentNode !== card) card.appendChild(othersPop);
+  if (othersAnchor && othersAnchor !== anchor) othersAnchor.setAttribute("aria-expanded", "false");
+  othersAnchor = anchor;
+  if (pinned !== undefined) othersPinned = pinned;
+  othersHtml = othersPopupHtml();
+  othersPop.innerHTML = othersHtml;
+  othersPop.hidden = false;
+  anchor.setAttribute("aria-expanded", "true");
+  positionOthersPopup();
+}
+
+function hideOthersPopup() {
+  clearTimeout(othersHideTimer);
+  othersPinned = false;
+  if (othersPop) othersPop.hidden = true;
+  if (othersAnchor) othersAnchor.setAttribute("aria-expanded", "false");
+}
+
+function scheduleOthersHide() {
+  clearTimeout(othersHideTimer);
+  if (othersPinned) return;
+  othersHideTimer = setTimeout(hideOthersPopup, 220);
+}
+
+function refreshOthersPopup() {
+  if (!othersPop || othersPop.hidden) return;
+  if (!clientOtherKeys.length) { hideOthersPopup(); return; }
+  if (!othersAnchor || !othersAnchor.isConnected) {
+    const next = othersPop.parentNode && othersPop.parentNode.querySelector("[data-others-trigger]");
+    if (!next) { hideOthersPopup(); return; }
+    othersAnchor = next;
+    next.setAttribute("aria-expanded", "true");
+  }
+  const html = othersPopupHtml();
+  if (html !== othersHtml) {
+    const list = othersPop.querySelector(".others-pop-list");
+    const scroll = list ? list.scrollTop : 0;
+    othersHtml = html;
+    othersPop.innerHTML = html;
+    const fresh = othersPop.querySelector(".others-pop-list");
+    if (fresh) fresh.scrollTop = scroll;
+  }
+  positionOthersPopup();
+}
+
+document.addEventListener("mouseover", e => {
+  const t = e.target instanceof Element ? e.target.closest("[data-others-trigger]") : null;
+  if (!t || !window.matchMedia("(hover:hover)").matches) return;
+  if (!othersPinned) showOthersPopup(t);
+});
+document.addEventListener("mouseout", e => {
+  const t = e.target instanceof Element ? e.target.closest("[data-others-trigger]") : null;
+  if (t && window.matchMedia("(hover:hover)").matches) scheduleOthersHide();
+});
+document.addEventListener("focusin", e => {
+  const t = e.target instanceof Element ? e.target.closest("[data-others-trigger]") : null;
+  if (t && !othersPinned) showOthersPopup(t);
+});
+document.addEventListener("click", e => {
+  const el = e.target instanceof Element ? e.target : null;
+  const t = el && el.closest("[data-others-trigger]");
+  if (t) {
+    e.preventDefault();
+    if (othersPop && !othersPop.hidden && othersPinned && othersAnchor === t) hideOthersPopup();
+    else showOthersPopup(t, true);
+    return;
+  }
+  if (othersPop && !othersPop.hidden && !(el && othersPop.contains(el))) hideOthersPopup();
+});
+document.addEventListener("keydown", e => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (e.key === "Escape" && othersPop && !othersPop.hidden) {
+    const back = othersAnchor;
+    hideOthersPopup();
+    if (back && back.isConnected) back.focus();
+    return;
+  }
+  const t = el && el.closest("[data-others-trigger]");
+  if (t && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    if (othersPop && !othersPop.hidden && othersPinned && othersAnchor === t) hideOthersPopup();
+    else showOthersPopup(t, true);
+  }
+});
+window.addEventListener("resize", () => positionOthersPopup());
 
 function handleLegendClientClick(e) {
   const pillEl = e.target.closest(".lg-client-pill[data-inspect-client], [data-inspect-client]");
@@ -4541,7 +4741,7 @@ on(byId("clrConfirmBtn"), "click", async () => {
   btn.disabled = true;
   try {
     await api("/api/verdicts", {action:"clear_history"});
-    rows = []; seen.clear(); prevA = null; prevC = null; chC.series = []; chC.hist = []; chA.hist = [];
+    rows = []; seen.clear(); prevA = null; prevC = null; chC.series = []; chC.hist = []; chA.hist = []; clientShownKeys = new Set(); clientOtherKeys = [];
     Object.keys(clientLastActiveSec).forEach(k => delete clientLastActiveSec[k]);
     renderAnomalyAlerts([]);
     if (clrModal) clrModal.hidden = true;
@@ -4704,15 +4904,15 @@ async function poll() {
         const lastSeen = clientLastActiveSec[ckey] || 0;
         if ((serverNowSec - lastSeen) > CLIENT_IDLE_TIMEOUT_SEC) continue;
 
-        const targetK = ensureClientSeriesRegistered(ckey);
-        rc[targetK] = (rc[targetK] || 0) + deltaQueries / dt;
+        rc[ckey] = (rc[ckey] || 0) + deltaQueries / dt;
       }
 
-      chC.series = chC.series.filter(sItem => {
-        if (sItem.k === "other") return true;
-        const lastSeen = clientLastActiveSec[sItem.k] || 0;
-        return (serverNowSec - lastSeen) <= CLIENT_IDLE_TIMEOUT_SEC;
-      });
+      refreshClientSeries(Object.keys(rc));
+      if (clientOtherKeys.length) {
+        let otherRate = 0;
+        for (const [k, val] of Object.entries(rc)) if (!clientShownKeys.has(k)) otherRate += val;
+        rc.other = otherRate;
+      }
 
       push(chA, ra, now);
       push(chC, rc, now);
@@ -4725,10 +4925,7 @@ async function poll() {
     legend(chA, byId("lgA"));
     legend(chC, byId("lgC"));
 
-    const activeClientTotal = typeof s.active_client_count === "number"
-      ? s.active_client_count
-      : chC.series.filter(x => x.k !== "other").length;
-    if (byId("cN")) byId("cN").textContent = `${activeClientTotal} active client${activeClientTotal === 1 ? "" : "s"}`;
+    refreshOthersPopup();
 
     const tq = Number(s.total_queries || 0), tb = Number(s.total_blocked || 0), rate = tq ? tb / tq * 100 : 0;
     updateQueryActionStats(tq, tb, rate, s.total_rules, s.telemetry?.latency_ms, s.telemetry, s.cache_stats, s.uptime_seconds);

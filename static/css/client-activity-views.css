@@ -45,3 +45,19 @@ body.rbac-readonly .cav-name{cursor:default}
   .cav-switch button{padding:3px 8px;font-size:10px}
   .cav-tip{font-size:10.5px;line-height:1.45;padding:6px 8px}
 }
+
+/* "Others" popup in Client Activity */
+.cav-others{cursor:help}
+.lg-others{cursor:help}
+.lg-others:focus-visible{outline:2px solid var(--accent-primary);outline-offset:2px;border-radius:6px}
+.others-pop{position:absolute;z-index:30;min-width:210px;max-width:min(320px,calc(100% - 12px));display:flex;flex-direction:column;background:var(--bg-elevated);border:1px solid var(--border-color);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.45;color:var(--text-primary);box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.others-pop[hidden]{display:none!important}
+.others-pop-head{flex:none;color:var(--text-muted);font-size:10.5px;margin-bottom:6px}
+.others-pop-list{list-style:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;min-height:0;flex:1 1 auto}
+.others-pop-list:focus-visible{outline:2px solid var(--accent-primary);outline-offset:1px}
+.others-pop-list li{display:flex;align-items:center;gap:8px;padding:3px 0;min-width:0}
+.others-pop-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.others-pop-icon{flex:none;color:var(--text-muted)}
+.others-pop-dot{flex:none;width:8px;height:8px;border-radius:2px;background:#7b8bab}
+.others-pop .client-blocked-services{margin-left:0;flex:0 0 auto}
+.others-pop .client-blocked-service-icon{width:14px;height:14px;min-width:14px}

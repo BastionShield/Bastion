@@ -71,16 +71,16 @@ How to read Flow:
 - Clients with a device type show its icon. Blocked-service badges appear next to names when there is room; they are hidden on narrow screens.
 - Administrators can select a client name to open [Client Inspector](Client-Inspector.md).
 
-### Other clients
+### Top active clients and Others
 
-The charts show a limited number of clients individually. Traffic from the rest is combined as **other clients**, and a note at the bottom of **Client Activity** tells you when this is happening.
+The **Client Activity** card is titled **Top active clients**. It lists clients by name, A to Z.
 
 | View | Clients shown individually |
 |---|---|
-| **Live Stream** (Lines and Flow) | Up to 8. They are not ranked by traffic: places are filled as the chart picks up active clients. A client that has been idle for about 15 minutes gives up its place. |
-| **24h** | The 6 clients with the most queries that day. |
+| **Live Stream** (Lines and Flow) | If 8 or fewer clients are active, all of them. With more, the 7 busiest (by queries in the last 15 minutes) are listed A to Z and **Others** takes the 8th row. A client only changes places when another is clearly busier, and the ranking is refreshed every few seconds. A client that has been idle for about 15 minutes is no longer active. |
+| **24h** | The 6 clients with the most queries that day; the rest are combined as other clients. |
 
-A busy client can therefore be part of **other clients** in Live Stream. On smaller screens, the legend under Lines or the bars may not have room for every name.
+**Others** is part of the graph: its line and dots show the combined traffic of the clients it holds. Hover over it (desktop) or tap it (touch) to see those clients with their device icons and blocked-service badges. Tap again, tap outside, or press Esc to close the popup. Read-only accounts only see the devices they are allowed to see. On smaller screens, the legend under Lines or the bars may not have room for every name.
 
 ## Live traffic
 
