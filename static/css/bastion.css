@@ -1522,3 +1522,13 @@ body.rbac-readonly .unified-settings-update-check{display:none!important}
 /* .btn sets display, which otherwise overrides the hidden attribute */
 #clearExpKeyBtn[hidden]{display:none}
 :root[data-theme=black] .history-24-graph-toggle.is-24h .history-24-switch-thumb{background:#000}
+
+/* Keep the policy override heading separated from the rules table above. */
+.allow-deny-overrides-heading{margin-top:14px}
+
+/* Experimental AI verdict table: align compact metadata columns. */
+#tAi th:nth-child(2),#tAi td:nth-child(2),
+#tAi th:nth-child(3),#tAi td:nth-child(3),
+#tAi th:nth-child(4),#tAi td:nth-child(4),
+#tAi th:nth-child(6),#tAi td:nth-child(6){text-align:center}
+#tAi .ai-category-pill{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:96px;white-space:nowrap}

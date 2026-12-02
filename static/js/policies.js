@@ -1884,7 +1884,7 @@ function renderAiVerdictsTable() {
   const colsAi = [
     ["Domain / Pattern", r => `<span class="mono" style="font-weight:600;color:${r.enabled ? "var(--c-ai)" : "var(--ok)"}">${esc(r.domain)}</span>`, "mono"],
     ["Type", r => pill("type-pill", r.type || "Exact")],
-    ["AI Category", r => pill(r.enabled ? "block_ai" : "allow", r.category || "Tracker")],
+    ["AI Category", r => pill(`${r.enabled ? "block_ai" : "allow"} ai-category-pill`, r.category || "Tracker")],
     ["Confidence", r => `<span class="mono">${Number(r.confidence || 0)}%</span>`, "mono"],
     ["Heuristic / AI Reason", r => `<span style="color:var(--mut)" title="${esc(r.reason || "")}">${esc(r.reason || "AI Classification")}</span>`],
     ["State", r => r.enabled ? pill("block_ai", "Blocking") : pill("allow", "Bypassed")],
@@ -1892,7 +1892,7 @@ function renderAiVerdictsTable() {
       ${r.enabled
         ? `<button type="button" class="btn sm ok" data-ai-act="allow" data-ai-dom="${esc(r.domain)}">Allow</button>`
         : `<button type="button" class="btn sm dan" data-ai-act="block" data-ai-dom="${esc(r.domain)}" data-ai-cat="${esc(r.category || "telemetry")}">Block</button>`}
-      <button type="button" class="btn sm" data-ai-act="delete" data-ai-dom="${esc(r.domain)}">×</button>
+      <button type="button" class="btn sm dan" data-ai-act="delete" data-ai-dom="${esc(r.domain)}">Remove</button>
     </div>`]
   ];
 
@@ -2074,6 +2074,15 @@ on(byId("tAi"), "click", async e => {
   const act = btn.dataset.aiAct;
   const dom = btn.dataset.aiDom;
   const cat = btn.dataset.aiCat || "telemetry";
+  if (act === "delete") {
+    const accepted = await confirmInApp({
+      title: "Remove AI Blocklist entry?",
+      message: `Remove "${dom}" from the AI Blocklist? This deletes the stored AI verdict for this domain.`,
+      confirmLabel: "Remove entry",
+      cancelLabel: "Cancel"
+    });
+    if (!accepted || !btn.isConnected) return;
+  }
   btn.disabled = true;
   try {
     await api("/api/verdicts", {action: act, domain: dom, category: cat});
@@ -2243,7 +2252,7 @@ async function loadSettings(section = "all") {
 let unifiedSettingsMounted = false;
 let activeSettingsTab = "dns-network";
 let experimentalRulesLoaded = false;
-let operationalLogMode = "live";
+let operationalLogMode = "static";
 let operationalLogCursor = 0;
 let operationalLogQueryCursor = 0;
 let operationalLogPollTimer = 0;
@@ -2441,10 +2450,11 @@ function syncOperationalLogPolling() {
   }, 2000);
 }
 
-function setupOperationalLogControls() {
-  const mode = byId("operationalLogMode");
-  const refresh = byId("operationalLogRefresh");
-  byId("operationalLogSource")?.addEventListener("change", () => renderOperationalLogRows(operationalLogRows));
+// The card is not on the page yet when this runs, so look the controls up inside it, not with getElementById.
+function setupOperationalLogControls(card) {
+  const mode = card.querySelector("#operationalLogMode");
+  const refresh = card.querySelector("#operationalLogRefresh");
+  card.querySelector("#operationalLogSource")?.addEventListener("change", () => renderOperationalLogRows(operationalLogRows));
   mode?.addEventListener("change", () => {
     operationalLogMode = mode.value === "live" ? "live" : "static";
     operationalLogCursor = 0;
@@ -2529,14 +2539,14 @@ function setupUnifiedSettingsView() {
     : "Operational logs can include queried domains and client IPs, custom rule changes, Shield feed names and counts, AI outcomes, and warnings. They stay in this Bastion’s local cache database (up to 5,000 entries); Bastion has no Bastion-operated analytics service. DNS forwarding sends query names to your selected upstream; an EDNS Client Subnet already present in an incoming query is preserved, and the upstream sees Bastion’s network source address. When enabled, Gemini gets unfamiliar allowed domain names and the sensitivity setting; Google receives normal API connection/account metadata. For elevated-risk reviews, RDAP and crt.sh receive the domain lookup, and Gemini gets registration dates/registrar and certificate-transparency names. Local client/query counts and DNS query timestamps stay local. Blocklist publishers see Bastion's egress IP when feeds sync; ipwho.is receives the configured upstream resolver IP for geolocation. Google favicon requests include the displayed service domain and browser request metadata. Selected SIEM events can include UTC timestamp, severity, event type, client IP, domain, and event-specific details such as transport/reason, subdomain entropy and length, query rates/baselines, or upstream country and organization. HTTPS webhooks encrypt transport; HTTP webhooks and Syslog UDP/TCP do not.";
   loggingCard.innerHTML = `
     <header class="operational-log-heading"><div><h2>Operational Logging</h2><p>Inspect DNS and security activity recorded by this Bastion.</p></div>
-      <div class="operational-log-controls"><label for="operationalLogSource">Source</label><select id="operationalLogSource"><option value="all">All activity</option><option value="system">Shield, AI &amp; system</option><option value="dns">DNS queries</option></select><label for="operationalLogMode">View</label><select id="operationalLogMode"><option value="static">Static snapshot</option><option value="live" selected>Live</option></select><button type="button" class="btn sm" id="operationalLogRefresh">Refresh</button></div>
+      <div class="operational-log-controls"><label for="operationalLogSource">Source</label><select id="operationalLogSource"><option value="all">All activity</option><option value="system">Shield, AI &amp; system</option><option value="dns">DNS queries</option></select><label for="operationalLogMode">View</label><select id="operationalLogMode"><option value="static" selected>Static snapshot</option><option value="live">Live</option></select><button type="button" class="btn sm" id="operationalLogRefresh">Refresh</button></div>
     </header>
     <p class="operational-log-help">Static snapshot holds the current list until you refresh. Live checks for DNS activity and Bastion subsystem events—such as Shield syncs, policy changes, and Experimental AI results—every two seconds while this page is open. Events enter a bounded background queue; DNS resolution does not wait for database writes.</p>
     <div class="operational-log-privacy"><b>Privacy and data handling</b><span id="operationalLogPrivacyText">${esc(operationalLogPrivacy)}</span></div>
     <div class="operational-log-status" id="operationalLogStatus" role="status">Loading events…</div>
     <div class="tw operational-log-table-wrap"><table id="operationalLogTable"><thead><tr><th>Time</th><th>Level</th><th>Event</th><th>Client</th><th>Domain</th><th>Details</th></tr></thead><tbody></tbody></table></div>`;
   panelMap.logging.appendChild(loggingCard);
-  setupOperationalLogControls();
+  setupOperationalLogControls(loggingCard);
   const dnsTitle = panelMap["dns-network"].querySelector("header h1");
   if (dnsTitle) dnsTitle.textContent = "DNS Resolution";
   const security = byId("v-security");
