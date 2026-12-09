@@ -1,5 +1,23 @@
 # Bastion
 
+## What is Bastion?
+
+Bastion is a tool you run at home, for example on a Raspberry Pi, that filters which websites and services the devices on your network can reach. It works at the DNS level, which is the step where a device looks up a website's address before it connects.
+
+The main idea is that different devices can have different rules. A child's tablet can be stricter than a work laptop, a smart TV can be limited, and a guest phone can be left mostly alone. A dashboard shows what each device is trying to reach.
+
+## Why Bastion exists
+
+I used Pi-hole and AdGuard Home before building Bastion. They're good tools, but I wanted more control over individual devices, such as temporarily blocking or bypassing filtering for one device for a set amount of time. I also wanted a DNS lock I could switch on in an emergency, and a single place to manage rules per device, per group and per subnet.
+
+Those features won't matter to everyone. They're most useful on a busy network with many devices, where one setting for everything stops being enough.
+
+## Should you use it?
+
+If Pi-hole, AdGuard Home or Technitium already do what you need, there's probably no reason to switch. They're more mature and widely tested, and Bastion is an early alpha. Bastion is aimed at homelab and home users who want fine-grained control and a simple dashboard.
+
+## Technical overview
+
 Bastion is a self-hosted DNS filtering and network policy appliance. It provides a DNS resolver with blocklists and per-client/group policies, a local dashboard, query history and telemetry, and optional security features such as experimental Gemini classification and DNS tunneling detection.
 
 Bastion applies policy only to DNS requests that reach its listener. It is not a general-purpose firewall and cannot force devices to use it. Read [DNS_SECURITY.md](DNS_SECURITY.md) before relying on it for network enforcement.
