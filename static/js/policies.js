@@ -387,13 +387,13 @@ function renderDeviceHold(state) {
   const toggle = byId("deviceHoldToggle");
   if (!toggle || !state) return;
   const pending = Array.isArray(state.pending) ? state.pending : [];
+  setHeldDevices(state.enabled ? pending : []);
   toggle.checked = !!state.enabled;
   byId("deviceHoldCount").textContent = state.enabled ? `${fmt(pending.length)} waiting` : "off";
   byId("deviceHoldList").hidden = !state.enabled;
   tbl(byId("tHeldDevices"), pending, [
-    ["Device", r => esc(r.name || r.key)],
-    ["IP Address", r => esc((r.ips || []).join(", ") || "—"), "mono"],
-    ["MAC Address", r => esc(r.identified ? r.key : "Not identified"), "mono"],
+    // Two columns, so the Approve button stays on screen on a phone.
+    ["Device", r => `<div>${esc(r.name || r.key)}</div><div class="mono" style="color:var(--mut);font-size:11px;white-space:normal;overflow-wrap:anywhere">${esc([(r.ips || []).join(", "), r.identified ? r.key : "Not identified"].filter(Boolean).join(" · "))}</div>`],
     ["", r => `<button class="btn sm ok" data-approve-device="${esc(r.key)}">Approve</button>`]
   ]);
   if (!pending.length) {
@@ -424,7 +424,7 @@ on(byId("deviceHoldToggle"), "change", async e => {
   }
 });
 
-on(byId("tHeldDevices"), "click", async e => {
+async function handleApproveDeviceClick(e) {
   const btn = e.target.closest("[data-approve-device]");
   if (!btn) return;
   btn.disabled = true;
@@ -435,7 +435,20 @@ on(byId("tHeldDevices"), "click", async e => {
     btn.disabled = false;
     toast(err.message || "Could not approve the device");
   }
-});
+}
+on(byId("tHeldDevices"), "click", handleApproveDeviceClick);
+on(byId("bpActiveList"), "click", handleApproveDeviceClick);
+
+// A new device can appear at any time, so keep the dashboard card current.
+async function pollHeldDevices() {
+  if (!isAdminUser() || document.hidden || byId("deviceHoldToggle")?.disabled) return;
+  try {
+    renderDeviceHold(await api("/api/device-hold"));
+  } catch (_) {
+    // The next poll retries; a background refresh should not raise a toast.
+  }
+}
+setInterval(pollHeldDevices, 5000);
 
 async function loadClientsTab() {
   loadDeviceHold();

@@ -2814,6 +2814,28 @@ function buildOverrideBadgesHtml(uniqueValid, nowServerSec) {
   }).join("");
 }
 
+// Devices held for approval share the dashboard's override card. Admins only.
+let heldDevices = [];
+
+function setHeldDevices(list) {
+  heldDevices = Array.isArray(list) ? list : [];
+  renderActiveOverrides();
+}
+
+function buildHeldBadgesHtml(list) {
+  return list.map(d => {
+    const ip = (d.ips || [])[0] || "";
+    const label = ip && d.name !== ip ? `${d.name} (${ip})` : (d.name || d.key);
+    return `<div class="override-badge bypass-badge block-all block-all-badge">
+      <span class="b-tag">NEW DEVICE</span>
+      <span>${esc(label)}</span>
+      <span class="b-reason">• ${esc(d.identified ? d.key : "Not identified")}</span>
+      <span class="b-timer">Waiting for approval</span>
+      <button type="button" class="b-rev-btn" data-approve-device="${esc(d.key)}">Approve</button>
+    </div>`;
+  }).join("");
+}
+
 function formatPolicySchedule(rule) {
   if (!rule || rule.schedule_start_min == null || rule.schedule_end_min == null) return "";
   const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -2844,12 +2866,15 @@ function renderActiveOverrides(overridesList = null) {
   const dashList = byId("bpActiveList");
   const dashCount = byId("bpActiveCount");
 
+  const held = isAdminUser() ? heldDevices : [];
+
   if (dashWrap && dashList) {
-    if (uniqueValid.length === 0) {
+    if (uniqueValid.length === 0 && held.length === 0) {
       dashWrap.classList.add("hidden");
       dashWrap.hidden = true;
       dashWrap.style.display = "none";
       dashList.innerHTML = "";
+      delete dashList.dataset.rendered;
       if (dashCount) dashCount.textContent = "0 active overrides";
     } else {
       dashWrap.classList.remove("hidden");
@@ -2857,10 +2882,18 @@ function renderActiveOverrides(overridesList = null) {
       dashWrap.style.display = "block";
       if (dashCount) {
         const hasBlockAll = uniqueValid.some(x => (x.override_type || "bypass") === "block_all");
-        dashCount.textContent = `${uniqueValid.length} active override${uniqueValid.length === 1 ? "" : "s"}`;
-        dashCount.style.color = hasBlockAll ? "var(--blk)" : "var(--guard)";
+        const parts = [];
+        if (held.length) parts.push(`${held.length} device${held.length === 1 ? "" : "s"} waiting`);
+        if (uniqueValid.length) parts.push(`${uniqueValid.length} active override${uniqueValid.length === 1 ? "" : "s"}`);
+        dashCount.textContent = parts.join(" · ");
+        dashCount.style.color = hasBlockAll || held.length ? "var(--blk)" : "var(--guard)";
       }
-      dashList.innerHTML = buildOverrideBadgesHtml(uniqueValid, nowServerSec);
+      // Rewrite only on change, so an Approve button is not replaced mid-click.
+      const badges = buildHeldBadgesHtml(held) + buildOverrideBadgesHtml(uniqueValid, nowServerSec);
+      if (dashList.dataset.rendered !== badges) {
+        dashList.dataset.rendered = badges;
+        dashList.innerHTML = badges;
+      }
     }
   }
   syncDashboardPrioritySectionsPlacement();
