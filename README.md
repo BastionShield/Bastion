@@ -14,7 +14,7 @@ Those features won't matter to everyone. They're most useful on a busy network w
 
 ## Should you use it?
 
-If Pi-hole, AdGuard Home or Technitium already do what you need, there's probably no reason to switch. They're more mature and widely tested, and Bastion is an early alpha. Bastion is aimed at homelab and home users who want fine-grained control and a simple dashboard.
+If Pi-hole, AdGuard Home or Technitium already do what you need, there's probably no reason to switch. They're more mature and widely tested, and Bastion is still in beta. Bastion is aimed at homelab and home users who want fine-grained control and a simple dashboard.
 
 ## Technical overview
 
@@ -73,7 +73,7 @@ AI tools have assisted with Bastion's development, including implementation, doc
 
 ## Status
 
-Bastion is a pre-release project (`0.1.0-alpha.1`); a stable public release has not been tagged. The documented appliance deployment targets Linux with CPython 3.11–3.13 and systemd. Network interface and firewall configuration still depend on the host and network where Bastion is installed.
+Bastion is a pre-release project (`0.1.0-beta.1`); a stable public release has not been tagged. The documented appliance deployment targets Linux with CPython 3.11–3.13 and systemd. Network interface and firewall configuration still depend on the host and network where Bastion is installed.
 
 The DNS listener should be reachable only from client networks you intend to serve; do not expose port 53 to the public internet. The dashboard uses plain HTTP on port 8080 and binds to all interfaces by default. Keep direct access to that port restricted to trusted networks. For remote administration, put it behind an HTTPS reverse proxy and block direct access to port 8080.
 

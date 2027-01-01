@@ -1,8 +1,8 @@
 # Bastion User & Administrator Manual
 
-**Version:** `0.1.0-alpha.1`  
+**Version:** `0.1.0-beta.1`  
 **License:** `AGPL-3.0-only`  
-**Release status:** alpha; behavior and deployment guidance may change between releases.
+**Release status:** beta; behavior and deployment guidance may change between releases.
 
 Bastion is a self-hosted DNS filtering appliance. It answers ordinary DNS over UDP and TCP, applies local Shield and client/group policies to queries that reach it, forwards allowed queries to configured upstream resolvers, and provides an authenticated web dashboard for administration and telemetry.
 
