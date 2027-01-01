@@ -383,7 +383,62 @@ function renderClientsTable() {
   }
 }
 
+function renderDeviceHold(state) {
+  const toggle = byId("deviceHoldToggle");
+  if (!toggle || !state) return;
+  const pending = Array.isArray(state.pending) ? state.pending : [];
+  toggle.checked = !!state.enabled;
+  byId("deviceHoldCount").textContent = state.enabled ? `${fmt(pending.length)} waiting` : "off";
+  byId("deviceHoldList").hidden = !state.enabled;
+  tbl(byId("tHeldDevices"), pending, [
+    ["Device", r => esc(r.name || r.key)],
+    ["IP Address", r => esc((r.ips || []).join(", ") || "—"), "mono"],
+    ["MAC Address", r => esc(r.identified ? r.key : "Not identified"), "mono"],
+    ["", r => `<button class="btn sm ok" data-approve-device="${esc(r.key)}">Approve</button>`]
+  ]);
+  if (!pending.length) {
+    const empty = byId("tHeldDevices").querySelector("td.empty");
+    if (empty) empty.textContent = "No devices are waiting for approval.";
+  }
+}
+
+async function loadDeviceHold() {
+  try {
+    renderDeviceHold(await api("/api/device-hold"));
+  } catch (e) {
+    toast("Failed to load new-device settings");
+  }
+}
+
+on(byId("deviceHoldToggle"), "change", async e => {
+  const toggle = e.target;
+  toggle.disabled = true;
+  try {
+    renderDeviceHold(await api("/api/device-hold", {action: "set", enabled: toggle.checked}));
+    toast(toggle.checked ? "New devices will be held for approval" : "New devices are no longer held");
+  } catch (err) {
+    toggle.checked = !toggle.checked;
+    toast(err.message || "Could not change the new-device setting");
+  } finally {
+    toggle.disabled = false;
+  }
+});
+
+on(byId("tHeldDevices"), "click", async e => {
+  const btn = e.target.closest("[data-approve-device]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    renderDeviceHold(await api("/api/device-hold", {action: "approve", device: btn.dataset.approveDevice}));
+    toast("Device approved");
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message || "Could not approve the device");
+  }
+});
+
 async function loadClientsTab() {
+  loadDeviceHold();
   try {
     const d = await api("/api/clients");
     if (Array.isArray(d.clients)) clientsList = d.clients;

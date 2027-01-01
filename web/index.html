@@ -209,6 +209,15 @@
     <div class="grp-bar" id="grpBar"></div>
   </div>
 
+  <div class="card" style="margin-bottom:14px">
+    <h2>New Devices <small id="deviceHoldCount"></small></h2>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="deviceHoldToggle"> Hold new devices until I approve them</label>
+    <p style="color:var(--mut);font-size:12px">Devices already known when you turn this on keep working. A device that changes to a new private (random) MAC address counts as new. This only affects devices that use Bastion for DNS.</p>
+    <div class="tw" style="max-height:280px" id="deviceHoldList" hidden>
+      <table id="tHeldDevices"></table>
+    </div>
+  </div>
+
   <div class="card">
     <div class="filter-bar">
       <input id="clSearch" placeholder="Filter by device name, IP, MAC, or hostname…" aria-label="Filter Discovered Devices" style="flex:1;min-width:200px">

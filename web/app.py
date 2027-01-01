@@ -1066,7 +1066,7 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                     "/api/shield": "Blocklist configuration changed", "/api/whitelist": "Domain rule changed",
                     "/api/custom-rules": "Domain rule changed", "/api/enterprise/config": "Security policy updated",
                     "/api/enterprise/subnets": "Subnet policy updated", "/api/dns-cache/flush": "DNS cache flushed",
-                    "/api/clients/services": "Client service policy changed", "/api/client-services": "Client service policy changed",
+                    "/api/device-hold": "New-device hold changed", "/api/clients/services": "Client service policy changed", "/api/client-services": "Client service policy changed",
                     "/api/groups": "Group configuration changed", "/api/telemetry": "Security event dismissed",
                 }
                 summary = labels.get(path)
@@ -1187,6 +1187,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 self.serve_clients_api()
             elif p == "/api/groups":
                 self.serve_groups_api()
+            elif p == "/api/device-hold":
+                self._send_json(self._get_client_manager().get_device_hold_state())
             elif p == "/api/policies/services":
                 self.serve_policies_services_api()
             elif p in ("/api/bypass", "/api/bypasses", "/api/bypass/list", "/api/overrides"):
@@ -1274,6 +1276,8 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
                 self.handle_client_device_type_action(d)
             elif p in ("/api/clients", "/api/clients/rename"):
                 self.handle_clients_action(d)
+            elif p == "/api/device-hold":
+                self.handle_device_hold_action(d)
             elif p in ("/api/clients/services", "/api/client-services"):
                 self.handle_client_services_action(d)
             elif p.startswith("/api/clients/") and p.endswith("/services"):
@@ -1677,6 +1681,19 @@ class BastionDashboardHandler(http.server.BaseHTTPRequestHandler):
             "active_overrides": res,
             "groups": cm.get_all_groups(),
         })
+
+    def handle_device_hold_action(self, d):
+        cm = self._get_client_manager()
+        action = str(d.get("action") or "").strip().lower()
+        if action == "set" and isinstance(d.get("enabled"), bool):
+            cm.set_hold_new_devices(d["enabled"])
+        elif action == "approve":
+            ok, res = cm.approve_device(d.get("device"))
+            if not ok:
+                return self._send_json({"status": "error", "message": res}, 400)
+        else:
+            return self._send_json({"status": "error", "message": "Invalid new-device hold request"}, 400)
+        self._send_json({"status": "success", **cm.get_device_hold_state()})
 
     def serve_clients_api(self):
         app = self._app()

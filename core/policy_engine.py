@@ -1996,7 +1996,7 @@ class PolicyEngine:
     ):
         """
         Evaluates all in-memory security & filtering policies in strict precedence order:
-          1. Emergency Auto-Quarantine
+          1. Emergency Auto-Quarantine, then the new-device hold
           2. Active Client / Group Policy Override
           3. Explicit Custom Allow Rules (user-created only)
           4. Shannon Entropy DNS Tunneling & Exfiltration Guard (+ Auto-Isolate);
@@ -2011,7 +2011,7 @@ class PolicyEngine:
          10. Multi-VLAN `strict_block` Unknown Domain Gate
          11. Cached AI Verdicts
         Returns `(decision, action, category, blocklist_label)` where `decision` is
-        `'forward'` or `'sinkhole'`.
+        `'forward'`, `'sinkhole'`, or `'refuse'`.
         """
         # Single-pass active override evaluation (Emergency Auto-Quarantine, Bypass, Block All)
         emergency_override, active_bypass, active_block_all = self._classify_active_overrides_fast(
@@ -2019,6 +2019,15 @@ class PolicyEngine:
         )
         if emergency_override is not None:
             return "sinkhole", "block_killswitch", "Emergency Auto-Quarantine", "AUTO-QUARANTINE"
+
+        # A held device gets no answers, whatever bypasses or allow rules would otherwise apply.
+        if self.client_manager is not None:
+            hold = self.client_manager.hold_status_for_ip(norm_ip)
+            if hold == "held":
+                return "sinkhole", "block_static", "New Device Hold", "Held: waiting for approval"
+            if hold == "unidentified":
+                # Refused rather than sinkholed, so nothing is cached while the device is identified.
+                return "refuse", "block_static", "New Device Hold", "Held: identifying device"
 
         if active_bypass is not None:
             b_reason = active_bypass.get("reason") or active_bypass.get("target_label") or "Temp Bypass"

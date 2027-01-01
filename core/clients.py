@@ -142,8 +142,14 @@ class ClientManager:
         self._ptr_checked_ips = {}
         self.gateway_ip = detect_default_gateway()
 
+        # "Hold new devices": replaced atomically so the DNS hot path reads them without a lock.
+        self.hold_new_devices = False
+        self.approved_devices = frozenset()      # MAC addresses, or "ip:x" for unidentified devices
+        self._hold_exempt_ips = frozenset()
+
         self._init_db()
         self._load_from_db()
+        self._load_device_hold()
 
     def _get_conn(self):
         os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
@@ -234,6 +240,108 @@ class ClientManager:
                     """)
         except Exception as e:
             logger.error("Failed initializing client_blocked_services in shield.db: %s", e)
+
+    # ---- Hold new devices until an administrator approves them ----
+    def _load_device_hold(self):
+        try:
+            with closing(self._get_shield_conn()) as sconn:
+                with sconn:
+                    sconn.execute("CREATE TABLE IF NOT EXISTS device_hold (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL)")
+                    sconn.execute("CREATE TABLE IF NOT EXISTS approved_devices (device_key TEXT PRIMARY KEY, approved_at REAL NOT NULL)")
+                    row = sconn.execute("SELECT enabled FROM device_hold WHERE id = 1").fetchone()
+                    keys = [r[0] for r in sconn.execute("SELECT device_key FROM approved_devices")]
+            self.approved_devices = frozenset(keys)
+            self._hold_exempt_ips = self._detect_local_ips()
+            self.hold_new_devices = bool(row and row[0])
+        except Exception as e:
+            logger.error("Failed loading new-device hold settings; devices are not being held: %s", e)
+
+    @staticmethod
+    def _detect_local_ips():
+        """The appliance's own addresses, which must never be held."""
+        found = set()
+        try:
+            found.update(info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None))
+        except OSError:
+            pass
+        # Connecting a UDP socket sends nothing; it only selects the outgoing address.
+        for family, target in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):
+            try:
+                with socket.socket(family, socket.SOCK_DGRAM) as probe:
+                    probe.connect((target, 9))
+                    found.add(probe.getsockname()[0])
+            except OSError:
+                pass
+        return frozenset(ip for ip in (normalize_ip(x) for x in found) if ip)
+
+    def _is_hold_exempt(self, ip):
+        if ip == self.gateway_ip or ip in self._hold_exempt_ips:
+            return True
+        try:
+            return ipaddress.ip_address(ip).is_loopback
+        except ValueError:
+            return False
+
+    def hold_status_for_ip(self, ip):
+        """None to serve the query, "held" for an unapproved device, "unidentified" until its MAC is known."""
+        if not self.hold_new_devices or not ip or self._is_hold_exempt(ip):
+            return None
+        owner = self.by_ip.get(ip)
+        if owner and not owner.startswith("ip:"):
+            return None if owner in self.approved_devices else "held"
+        return None if f"ip:{ip}" in self.approved_devices else "unidentified"
+
+    def _approve_locked(self, keys):
+        keys = set(keys) - self.approved_devices
+        if not keys:
+            return
+        now = time.time()
+        with closing(self._get_shield_conn()) as sconn:
+            with sconn:
+                sconn.executemany("INSERT OR IGNORE INTO approved_devices (device_key, approved_at) VALUES (?, ?)",
+                                  [(key, now) for key in sorted(keys)])
+        self.approved_devices = self.approved_devices | keys
+
+    def set_hold_new_devices(self, enabled):
+        enabled = bool(enabled)
+        with self._lock:
+            if enabled and not self.hold_new_devices:
+                # Everything already on the network keeps working.
+                self._hold_exempt_ips = self._detect_local_ips()
+                self._approve_locked(self.by_mac)
+            with closing(self._get_shield_conn()) as sconn:
+                with sconn:
+                    sconn.execute("INSERT OR REPLACE INTO device_hold (id, enabled) VALUES (1, ?)", (int(enabled),))
+            self.hold_new_devices = enabled
+
+    def approve_device(self, key):
+        key = str(key or "").strip().lower()
+        with self._lock:
+            if key not in self.by_mac:
+                return False, "Unknown device"
+            self._approve_locked({key})
+        return True, key
+
+    def get_device_hold_state(self):
+        with self._lock:
+            pending = []
+            if self.hold_new_devices:
+                for key, rec in self.by_mac.items():
+                    if key in self.approved_devices:
+                        continue
+                    ips = [ip for ip in _sort_device_ips(self.ips_by_mac.get(key, set())) if self.by_ip.get(ip) == key]
+                    if ips and all(self._is_hold_exempt(ip) for ip in ips):
+                        continue
+                    pending.append({
+                        "key": key,
+                        "name": self._compute_display_name(rec),
+                        "ips": ips,
+                        "identified": not key.startswith("ip:"),
+                        "first_seen": rec.get("first_seen"),
+                        "last_seen": rec.get("last_seen"),
+                    })
+            pending.sort(key=lambda d: float(d["last_seen"] or 0), reverse=True)
+            return {"enabled": self.hold_new_devices, "pending": pending}
 
     def resolve_group_id_locked(self, raw_group):
         if raw_group is None:
@@ -1958,6 +2066,11 @@ class ClientManager:
                     tables = {str(row[0]).lower() for row in sconn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
                     if "timed_service_policies" in tables:
                         sconn.execute(f"DELETE FROM timed_service_policies WHERE scope_type='client' AND LOWER(scope_id) IN ({key_marks})", tuple(key_list))
+
+            with closing(self._get_shield_conn()) as sconn:
+                with sconn:
+                    sconn.execute(f"DELETE FROM approved_devices WHERE device_key IN ({mac_marks})", tuple(mac_list))
+            self.approved_devices = self.approved_devices - set(mac_list)
 
             # Remove cached resolver identities only after the persistent records are gone.
             for mac, _, rec_ips in candidates:

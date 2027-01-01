@@ -1558,6 +1558,10 @@ class Resolver:
         self._queue_log(norm_ip, domain, qtype, action, category, blocklist_label)
         if decision == "sinkhole":
             return self.create_sinkhole_response(query_msg).to_wire(), action, category
+        if decision == "refuse":
+            refused = dns.message.make_response(query_msg)
+            refused.set_rcode(dns.rcode.REFUSED)
+            return refused.to_wire(), action, category
 
         resp_wire = await self.forward_raw_upstream(raw_wire, query_msg=query_msg, is_tcp=is_tcp)
         return resp_wire, action, category
