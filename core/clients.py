@@ -267,9 +267,12 @@ class ClientManager:
         norm_ip = normalize_ip(raw_ip)
         if not mac or not norm_ip:
             return
+        previous_mac = self.by_ip.get(norm_ip)
         self.by_ip[norm_ip] = mac
         ip_set = self.ips_by_mac.setdefault(mac, set())
         ip_set.add(norm_ip)
+        if previous_mac and previous_mac != mac:
+            self._release_ip_locked(previous_mac, mac, norm_ip)
         if mac in self.compiled_client_policies:
             self.compiled_client_policies[norm_ip] = self.compiled_client_policies[mac]
         rec = self.by_mac.get(mac)
@@ -277,6 +280,39 @@ class ClientManager:
             if ":" not in norm_ip or not rec.get("last_ip"):
                 rec["last_ip"] = norm_ip
             rec["ips"] = _sort_device_ips(ip_set)
+
+    def _release_ip_locked(self, previous_mac, new_mac, norm_ip):
+        """
+        Detaches an address that now belongs to `new_mac` from the record that held it,
+        so that record's label and service blocks do not follow the address.
+        """
+        ip_set = self.ips_by_mac.get(previous_mac)
+        if ip_set is not None:
+            ip_set.discard(norm_ip)
+        rec = self.by_mac.get(previous_mac)
+        if rec:
+            if normalize_ip(rec.get("last_ip") or "") == norm_ip:
+                remaining = _sort_device_ips(ip_set)
+                rec["last_ip"] = remaining[0] if remaining else ""
+                # Save it, or a restart could hand the address back to this record.
+                if not previous_mac.startswith("ip:"):
+                    threading.Thread(
+                        target=self._persist_records_batch, args=([dict(rec)],), daemon=True
+                    ).start()
+            rec["ips"] = _sort_device_ips(ip_set)
+            rec["display_name"] = self._compute_display_name(rec)
+        # Saving a device's services also mirrors them under its addresses. Drop the
+        # mirror for this one. A synthetic "ip:" record is the same device being
+        # identified, so its rules are left for the caller to move.
+        if not previous_mac.startswith("ip:"):
+            owned = self.client_blocked_services.get(previous_mac)
+            for key in (norm_ip, f"ip:{norm_ip}"):
+                if self.client_blocked_services.get(key) == owned:
+                    self.client_blocked_services.pop(key, None)
+        self.compiled_client_policies.pop(norm_ip, None)
+        self._rebuild_compiled_client_policies_locked()
+        if rec:
+            self._decorate_client_groups_locked(rec)
 
     def _rebuild_compiled_policies_locked(self):
         compiled = {}
