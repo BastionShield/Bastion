@@ -1026,6 +1026,53 @@ class PolicyEngine:
 
         return norm_ip, ip_set, ckey, disp_name, group_ids, group_names_map
 
+    # A client override belongs to the devices (MAC addresses) it was set on. The stored IPs
+    # only apply while no identified device holds them.
+    def _device_macs_for_ips(self, ips):
+        if self.client_manager is None:
+            return set()
+        owners = (self.client_manager.by_ip.get(ip) for ip in ips)
+        return {mac for mac in owners if mac and not mac.startswith("ip:")}
+
+    def _override_covers_ip(self, entry, norm_ip):
+        if not norm_ip:
+            return False
+        macs = entry.get("client_macs")
+        if macs and self.client_manager is not None:
+            # Lock-free dict read: this runs on the DNS query path.
+            owner = self.client_manager.by_ip.get(norm_ip)
+            if owner and not owner.startswith("ip:"):
+                return owner in macs
+        return norm_ip == entry.get("client_ip") or norm_ip in entry.get("client_ips", ())
+
+    def _override_identity(self, entry):
+        """Where a client override applies now, as (primary_ip, ips, canonical_key)."""
+        stored_ip = entry.get("client_ip") or ""
+        stored_ips = set(entry.get("client_ips") or ())
+        canonical = entry.get("canonical_key") or ""
+        macs = entry.get("client_macs")
+        cm = self.client_manager
+        if not macs or cm is None:
+            return stored_ip, stored_ips, canonical
+
+        with cm._lock:
+            candidates = stored_ips | ({stored_ip} if stored_ip else set())
+            for mac in macs:
+                candidates.update(cm.ips_by_mac.get(mac, ()))
+            held = {ip for ip in candidates if self._override_covers_ip(entry, ip)}
+            if stored_ip in held:
+                return stored_ip, held, canonical
+            for mac in sorted(macs):
+                rec = cm.by_mac.get(mac)
+                if not rec:
+                    continue
+                own = [ip for ip in (rec.get("ips") or []) if ip in held] or sorted(held & cm.ips_by_mac.get(mac, set()))
+                if own:
+                    last_ip = normalize_ip(rec.get("last_ip") or "")
+                    primary = last_ip if last_ip in held else own[0]
+                    return primary, held, canonical_client_key(cm._compute_display_name(rec), primary)
+        return "", held, ""
+
     def load_temporary_bypasses_from_shield_db(self):
         now = time.time()
         try:
@@ -1038,11 +1085,13 @@ class PolicyEngine:
                         "COALESCE(client_ip, '') AS client_ip, group_id, "
                         "COALESCE(target_label, '') AS target_label, expires_at, COALESCE(reason, '') AS reason, "
                         "COALESCE(duration_mode, 'permanent') AS duration_mode, schedule_start_min, schedule_end_min, "
-                        "COALESCE(schedule_days, '') AS schedule_days, COALESCE(timezone, '') AS timezone "
+                        "COALESCE(schedule_days, '') AS schedule_days, COALESCE(timezone, '') AS timezone, "
+                        "COALESCE(client_macs, '') AS client_macs "
                         "FROM temporary_bypasses ORDER BY id ASC"
                     ).fetchall()
 
             loaded = []
+            backfill = []
             max_id = self.next_bypass_id
             seen_group_block_all = set()
 
@@ -1086,6 +1135,15 @@ class PolicyEngine:
                     })
                 elif cip:
                     primary_ip, ip_set, ckey, disp_name, gids, _ = self._resolve_client_identity(cip)
+                    macs = {m for m in str(r["client_macs"] or "").split(",") if m}
+                    if macs:
+                        # The saved IP may belong to another device by now.
+                        primary_ip, ip_set = cip, {cip}
+                    else:
+                        # Saved by an older version: tie it to whoever holds the address now.
+                        macs = self._device_macs_for_ips(ip_set or {cip})
+                        if macs:
+                            backfill.append((",".join(sorted(macs)), bid))
                     if not tlabel:
                         tlabel = f"{disp_name} ({primary_ip})" if disp_name != primary_ip else primary_ip
                     loaded.append({
@@ -1093,6 +1151,7 @@ class PolicyEngine:
                         "override_type": otype,
                         "client_ip": primary_ip or cip,
                         "client_ips": ip_set or {cip},
+                        "client_macs": macs,
                         "canonical_key": ckey,
                         "client_group_ids": gids,
                         "group_id": None,
@@ -1132,6 +1191,14 @@ class PolicyEngine:
             with self.bypass_lock:
                 self.active_bypasses = loaded
                 self.next_bypass_id = max_id + 1
+
+            if backfill:
+                def _db_backfill_devices():
+                    with closing(self._get_shield_conn()) as sconn:
+                        with sconn:
+                            sconn.executemany("UPDATE temporary_bypasses SET client_macs = ? WHERE id = ?", backfill)
+
+                self._enqueue_bypass_db_op(_db_backfill_devices)
         except Exception as e:
             logger.error("Failed loading temporary_bypasses from shield.db: %s", e)
 
@@ -1334,8 +1401,9 @@ class PolicyEngine:
             kept_client = []
             for b in self.active_bypasses:
                 if b.get("group_id") is None:
-                    overlap_ips = ip_set & (b.get("client_ips") or {b.get("client_ip")})
-                    same_canon = bool(ckey and b.get("canonical_key") and ckey == b.get("canonical_key"))
+                    held_ip, held_ips, held_key = self._override_identity(b)
+                    overlap_ips = ip_set & (held_ips or {held_ip})
+                    same_canon = bool(ckey and held_key and ckey == held_key)
                     if overlap_ips or same_canon:
                         b_type = b.get("override_type", "bypass")
                         if b_type == otype:
@@ -1350,11 +1418,13 @@ class PolicyEngine:
             bid = self.next_bypass_id
             self.next_bypass_id += 1
             target_label = f"{disp_name} ({primary_ip})" if (disp_name and disp_name != primary_ip) else primary_ip
+            macs = self._device_macs_for_ips(ip_set)
             entry = {
                 "id": bid,
                 "override_type": otype,
                 "client_ip": primary_ip,
                 "client_ips": set(ip_set),
+                "client_macs": macs,
                 "canonical_key": ckey,
                 "client_group_ids": set(client_gids),
                 "group_id": None,
@@ -1376,14 +1446,13 @@ class PolicyEngine:
                 with closing(self._get_shield_conn()) as sconn:
                     with sconn:
                         ensure_temporary_bypasses_schema(sconn)
-                        sconn.execute("DELETE FROM temporary_bypasses WHERE client_ip = ?", (primary_ip,))
                         if replaced_ids:
                             sconn.executemany("DELETE FROM temporary_bypasses WHERE id = ?", [(x,) for x in replaced_ids])
                         sconn.execute(
                             "INSERT OR REPLACE INTO temporary_bypasses "
-                            "(id, override_type, client_ip, group_id, target_label, expires_at, reason, duration_mode, schedule_start_min, schedule_end_min, schedule_days, timezone) "
-                            "VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            (bid, otype, primary_ip, target_label, expires_at, clean_reason, mode, schedule_start_min, schedule_end_min, schedule_days, timezone or "")
+                            "(id, override_type, client_ip, group_id, target_label, expires_at, reason, duration_mode, schedule_start_min, schedule_end_min, schedule_days, timezone, client_macs) "
+                            "VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (bid, otype, primary_ip, target_label, expires_at, clean_reason, mode, schedule_start_min, schedule_end_min, schedule_days, timezone or "", ",".join(sorted(macs)))
                         )
 
             self._enqueue_bypass_db_op(_db_insert_client)
@@ -1431,9 +1500,12 @@ class PolicyEngine:
                 entry_ips = {normalize_ip(ip) for ip in (entry.get("client_ips") or []) if normalize_ip(ip)}
                 client_ip = normalize_ip(entry.get("client_ip") or "")
                 canonical = str(entry.get("canonical_key") or "").strip().lower()
-                matches = entry.get("group_id") is None and (
-                    bool(ips & (entry_ips | ({client_ip} if client_ip else set()))) or canonical in keys
-                )
+                macs = entry.get("client_macs")
+                if macs:
+                    matches = any(mac.lower() in keys for mac in macs)
+                else:
+                    matches = bool(ips & (entry_ips | ({client_ip} if client_ip else set()))) or canonical in keys
+                matches = matches and entry.get("group_id") is None
                 if matches:
                     removed_ids.append(int(entry.get("id") or 0))
                 else:
@@ -1450,7 +1522,7 @@ class PolicyEngine:
                     if ips:
                         marks = ",".join("?" for _ in ips)
                         sconn.execute(
-                            f"DELETE FROM temporary_bypasses WHERE group_id IS NULL AND client_ip IN ({marks})",
+                            f"DELETE FROM temporary_bypasses WHERE group_id IS NULL AND COALESCE(client_macs, '') = '' AND client_ip IN ({marks})",
                             tuple(sorted(ips)),
                         )
 
@@ -1502,12 +1574,13 @@ class PolicyEngine:
                 else:
                     rem = None
 
+                client_ip, client_ips, canonical_key = self._override_identity(b)
                 out.append({
                     "id": int(b["id"]),
                     "override_type": b.get("override_type") or "bypass",
-                    "client_ip": b.get("client_ip") or "",
-                    "client_ips": sorted(b.get("client_ips") or []),
-                    "canonical_key": b.get("canonical_key") or "",
+                    "client_ip": client_ip,
+                    "client_ips": sorted(client_ips),
+                    "canonical_key": canonical_key,
                     "group_id": b.get("group_id"),
                     "group_name": b.get("group_name") or "",
                     "target_type": "group" if b.get("group_id") is not None else "client",
@@ -1539,7 +1612,7 @@ class PolicyEngine:
                 gid = b.get("group_id")
                 if gid is not None and (int(gid) == 1 or int(gid) in active_group_ids):
                     return b
-                if norm_ip and (norm_ip == b.get("client_ip") or norm_ip in b.get("client_ips", ())):
+                if self._override_covers_ip(b, norm_ip):
                     return b
         return None
 
@@ -1558,7 +1631,7 @@ class PolicyEngine:
                 gid = entry.get("group_id")
                 if gid is not None and (int(gid) == 1 or int(gid) in active_group_ids):
                     return entry
-                if norm_ip and (norm_ip == entry.get("client_ip") or norm_ip in entry.get("client_ips", ())):
+                if self._override_covers_ip(entry, norm_ip):
                     return entry
         return None
 
@@ -1576,7 +1649,7 @@ class PolicyEngine:
                     continue
                 gid = entry.get("group_id")
                 applies = (gid is not None and (int(gid) == 1 or int(gid) in active_group_ids)) or (
-                    bool(norm_ip) and (norm_ip == entry.get("client_ip") or norm_ip in entry.get("client_ips", ()))
+                    self._override_covers_ip(entry, norm_ip)
                 )
                 if not applies:
                     continue

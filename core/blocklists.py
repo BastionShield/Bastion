@@ -501,7 +501,8 @@ def ensure_temporary_bypasses_schema(sconn):
             schedule_start_min INTEGER DEFAULT NULL,
             schedule_end_min INTEGER DEFAULT NULL,
             schedule_days TEXT DEFAULT '',
-            timezone TEXT DEFAULT ''
+            timezone TEXT DEFAULT '',
+            client_macs TEXT DEFAULT ''
         )
     """)
     info = sconn.execute("PRAGMA table_info(temporary_bypasses)").fetchall()
@@ -572,6 +573,10 @@ def ensure_temporary_bypasses_schema(sconn):
             DROP TABLE temporary_bypasses;
             ALTER TABLE temporary_bypasses_v2 RENAME TO temporary_bypasses;
         """)
+
+    info = sconn.execute("PRAGMA table_info(temporary_bypasses)").fetchall()
+    if "client_macs" not in {str(_row_col(r, "name", 1)).lower() for r in info}:
+        sconn.execute("ALTER TABLE temporary_bypasses ADD COLUMN client_macs TEXT DEFAULT ''")
 
 
 def ensure_timed_service_policies_schema(sconn):
