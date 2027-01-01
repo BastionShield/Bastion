@@ -405,7 +405,9 @@ class ClientManager:
                 # Save it, or a restart could hand the address back to this record.
                 if not previous_mac.startswith("ip:"):
                     threading.Thread(
-                        target=self._persist_records_batch, args=([dict(rec)],), daemon=True
+                        target=self._save_released_ip,
+                        args=(previous_mac, norm_ip, rec["last_ip"]),
+                        daemon=True,
                     ).start()
             rec["ips"] = _sort_device_ips(ip_set)
             rec["display_name"] = self._compute_display_name(rec)
@@ -421,6 +423,17 @@ class ClientManager:
         self._rebuild_compiled_client_policies_locked()
         if rec:
             self._decorate_client_groups_locked(rec)
+
+    def _save_released_ip(self, mac, released_ip, replacement_ip):
+        # Change only a row still holding the released address: this runs late in a
+        # background thread and must not overwrite a newer save of the same device.
+        try:
+            with closing(self._get_conn()) as conn:
+                with conn:
+                    conn.execute("UPDATE clients SET last_ip = ? WHERE mac_address = ? AND last_ip = ?",
+                                 (replacement_ip, mac, released_ip))
+        except Exception as e:
+            logger.error("Failed saving released address for %s: %s", mac, e)
 
     def _rebuild_compiled_policies_locked(self):
         compiled = {}
