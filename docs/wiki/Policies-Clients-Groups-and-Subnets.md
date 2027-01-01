@@ -12,7 +12,26 @@ The built-in **All** group applies to all devices. Administrators can create add
 
 Blocklist feed targeting is group-scoped as well. Under **Target Groups** in **Settings → Filtering Policies → Blocklists**, a feed may target **All** or one or more custom groups; Bastion does not assign feeds directly to individual clients. Clients in multiple groups receive the union of feeds assigned to those groups. **All** is the default and minimum selection. Feed target changes remain staged until **Sync Shield** succeeds. If you delete a group used by a feed, Bastion removes that target; if it was the last target, the feed is staged for **All** and the UI reports that fallback. See [Filtering and Blocklists](Filtering-and-Blocklists.md) for the editor and sync behavior.
 
+## Hold new devices until approved
+
+Off by default. Administrators turn it on under **Clients & Groups → New Devices → Hold new devices until I approve them**. While it is on, a MAC address Bastion has not approved gets no DNS answers.
+
+- Every device Bastion already knows when you turn it on, including dormant ones, is approved and keeps working.
+- A waiting device is listed on the **Dashboard**, in the same card as active policy overrides, and under **Clients & Groups → New Devices**. Choose **Approve** in either place. Only administrators see the list.
+- The Bastion machine, loopback, and the default gateway are never held.
+- An address Bastion has not yet matched to a MAC address is answered with `REFUSED` until it is identified, usually within seconds. This can briefly affect an approved device that starts using a new IP address. A device whose MAC cannot be learned, for example one on a routed subnet, stays on the list until you approve it by its address.
+- The hold does not apply while protection is paused.
+
+Limits to know about:
+
+- The hold only covers DNS requests that reach Bastion. A device with a second DNS server, encrypted DNS, or a VPN can get around it, so hand out only Bastion's address.
+- A device that changes to a new private or randomized MAC address counts as new. A device that copies an approved MAC address is treated as approved.
+- Turning the setting off and on again approves everything Bastion has seen in the meantime.
+- There is no **Unapprove** button. To cut off an approved device, use **Block All Access**. Purging a dormant device also removes its approval.
+
 ## Service policies
+
+Device rules follow the device. Service blocks, temporary bypasses, and **Block All Access** set on one device are tied to its MAC address, so another device that later receives the same IP address does not inherit them. If Bastion does not know the MAC address when you set a bypass or block, that override stays tied to the IP address. A device that changes its MAC address is a new client and does not carry these rules over.
 
 Open **Settings → Filtering Policies → Allow / Deny** and select a group, or open Client Inspector for a device. The **Services** catalog supports searching and category filters. A service policy blocks the catalogued DNS domains for that client or group. It is not an IP-layer firewall rule.
 
@@ -55,6 +74,7 @@ This is the order in the current request path. The emergency global lock and sou
 | 2 | Protection paused | Forwards upstream; bypasses ordinary filtering. The emergency global lock still applies. |
 | 3 | Per-client QPS limit | Returns DNS `REFUSED` if the configured nonzero per-client limit is exceeded. |
 | 4 | Emergency auto-quarantine | Sinkholes the client. |
+| 4a | New-device hold (when turned on) | An unapproved device is sinkholed, or refused while it is being identified. Bypasses and Allow rules do not release it. |
 | 5 | Active temporary client/group bypass | Forwards the query. |
 | 6 | Explicit custom Allow rule | Forwards; code comment states it overrides later DNS Lock, tunneling guard, and subnet policy checks. Emergency DNS Lock, protection state, rate limit, and auto-quarantine already ran. |
 | 7 | DNS tunneling heuristic | A match is sinkholed; with auto-isolation enabled it also creates a 60-minute client block-all override. Built-in protected domains are not inspected. |

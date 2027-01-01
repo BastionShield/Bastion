@@ -20,6 +20,8 @@ If Pi-hole, AdGuard Home or Technitium already do what you need, there's probabl
 
 Bastion is a self-hosted DNS filtering and network policy appliance. It provides a DNS resolver with blocklists and per-client/group policies, a local dashboard, query history and telemetry, and optional security features such as experimental Gemini classification and DNS tunneling detection.
 
+You can also [hold new devices until you approve them](docs/wiki/Policies-Clients-Groups-and-Subnets.md#hold-new-devices-until-approved) (off by default), and per-device blocks and pauses stay with the device when its IP address changes.
+
 Bastion applies policy only to DNS requests that reach its listener. It is not a general-purpose firewall and cannot force devices to use it. Read [DNS_SECURITY.md](DNS_SECURITY.md) before relying on it for network enforcement.
 
 ## Try the demo

@@ -19,6 +19,8 @@ This blocks DNS requests only when they reach Bastion; it does not disable the d
 
 The override controls are in **Settings → Filtering Policies → Allow / Deny**, under **Client & Group Policy Overrides**. Choose **Temp Bypass** or **Block All Access**, select a client or group, choose 15m, 30m, 60m, Indefinite, or Custom, optionally add a note, and click **Activate Temp Bypass** / the corresponding block action. Active overrides are listed on the page and can be revoked early.
 
+A device override follows that device's MAC address, including to a new IP address and across restarts. Another device that receives the old address is not affected and can be given its own override. Overrides saved by an earlier version are tied to whichever device holds the address when Bastion is upgraded. See [Policies, Clients, Groups, and Subnets](Policies-Clients-Groups-and-Subnets.md#service-policies).
+
 Timers expire automatically and normal Shield/service policy resumes. Indefinite overrides have no timer and remain until revoked. Scheduled policy timers and service schedules are evaluated by a background policy worker. Duration parsing clamps finite overrides to a maximum of 30 days; a zero/indefinite value has no expiry.
 
 A client/group temporary bypass is evaluated before domain filtering and forwards DNS for that target. A Block All Access override sinkholes the selected client/group, subject to the earlier custom allow rule ordering shown in [Policy Evaluation Precedence](Policies-Clients-Groups-and-Subnets.md). Read that table before using exceptions with broad scope.

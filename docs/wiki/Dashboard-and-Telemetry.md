@@ -86,6 +86,10 @@ The **Client Activity** card is titled **Top active clients**. It lists clients 
 
 The table shows recent DNS requests saved in local query history. Use the client, domain, category, and action filters, the domain search field, and row-count selector. The default is 500 rows; the selector offers 500, 1000, 1500, 2000, and "All, 2000 per page". When a filter is active, saved history loads in pages of at most 2,000 rows; use **Load more** for older matches. The history API applies the same maximum to `limit=all` and `limit=0` and returns `next_cursor` for the next page. Saved history is limited by age and by number of records, and the oldest records are removed automatically. Administrators can change the limits with **History settings**; see [Query history limits](Operations-Backup-and-Troubleshooting.md#query-history-limits). **Clear Query History** deletes all saved query-history rows; it does not clear rules or blocklists. Read-only accounts see only data allowed by their assigned-device scope.
 
+## Devices waiting for approval
+
+When [new-device hold](Policies-Clients-Groups-and-Subnets.md#hold-new-devices-until-approved) is on, administrators see each waiting device with an **Approve** button in the **Active Policy Overrides** card. The card appears only while a device is waiting or an override is active.
+
 ## Clients and Client Inspector
 
 **Clients & Groups** lists discovered/active devices and groups. Search by device name, IP, MAC, hostname, subnet label, or device type; use group and activity filters; **Scan ARP / PTR** asks Bastion to perform an immediate discovery scan. Click a device name to open Client Inspector. Its identity, classification, group, override, service, and traffic controls are documented in [Client Inspector](Client-Inspector.md). Discovery depends on the local network, gateway, and host capabilities; identification may be incomplete.
